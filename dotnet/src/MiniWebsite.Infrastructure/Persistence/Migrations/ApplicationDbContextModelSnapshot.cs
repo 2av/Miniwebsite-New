@@ -1169,8 +1169,15 @@ namespace MiniWebsite.Infrastructure.Persistence.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("AcceptedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("AdminRemarks")
                         .HasColumnType("longtext");
+
+                    b.Property<string>("AgreementVersion")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
 
                     b.Property<DateTime?>("CreatedAt")
                         .HasColumnType("datetime(6)");
@@ -1178,6 +1185,14 @@ namespace MiniWebsite.Infrastructure.Persistence.Migrations
                     b.Property<string>("DocumentPath")
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");
+
+                    b.Property<string>("PanFullName")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("PanNumber")
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
 
                     b.Property<DateTime?>("ReviewedAt")
                         .HasColumnType("datetime(6)");
@@ -1205,6 +1220,44 @@ namespace MiniWebsite.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("franchise_verifications", (string)null);
+                });
+
+            modelBuilder.Entity("MiniWebsite.Domain.Entities.VerificationReviewEvent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ActorEmail")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("ActorName")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("verification_review_events", (string)null);
                 });
 
             modelBuilder.Entity("MiniWebsite.Domain.Entities.Invoice", b =>
@@ -2770,6 +2823,17 @@ namespace MiniWebsite.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("MiniWebsite.Domain.Entities.FranchiseVerification", b =>
+                {
+                    b.HasOne("MiniWebsite.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("MiniWebsite.Domain.Entities.VerificationReviewEvent", b =>
                 {
                     b.HasOne("MiniWebsite.Domain.Entities.User", "User")
                         .WithMany()

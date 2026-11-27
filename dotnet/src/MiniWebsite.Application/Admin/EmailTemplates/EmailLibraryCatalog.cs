@@ -150,7 +150,7 @@ public static class EmailLibraryCatalog
                 "For assistance, write to {{support_email}}.",
                 "Regards,<br>ShareBizz Support"),
             "first_name,document_list,submission_date,reference_id,verification_status,dashboard_link,support_email",
-            "Sent when document verification is submitted and the status becomes Pending Review.",
+            "Sent when document verification is submitted and the status becomes Submitted for Verification.",
             sent: true),
 
         Def(DocumentsVerified, "CE-08 — Documents Verified Successfully", "documents",

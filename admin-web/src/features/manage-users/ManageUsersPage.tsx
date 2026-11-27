@@ -11,7 +11,7 @@ import {
 } from '@/features/manage-users/api'
 import type { ManageUserRow, ManageUsersQuery } from '@/shared/types/api'
 import { useToast } from '@/shared/ui/Toast'
-import { ApiError, apiSend } from '@/shared/api/client'
+import { ApiError } from '@/shared/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -34,6 +34,7 @@ import {
 import { badgeVariantFromTone } from '@/shared/lib/badgeTone'
 import { openInvoiceById } from '@/shared/lib/invoiceDownload'
 import { FiltersButton, FiltersDrawer } from '@/shared/ui/FiltersDrawer'
+import { VerificationReviewDialog } from '@/features/onboarding/VerificationReviewDialog'
 
 const emptyFilters: ManageUsersQuery = {
   page: 1,
@@ -107,6 +108,7 @@ export function ManageUsersPage() {
   const [searchInput, setSearchInput] = useState('')
   const [dashboardEmail, setDashboardEmail] = useState<string | null>(null)
   const [referralEmail, setReferralEmail] = useState<string | null>(null)
+  const [reviewUserId, setReviewUserId] = useState<number | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [togglingId, setTogglingId] = useState<number | null>(null)
 
@@ -270,15 +272,7 @@ export function ManageUsersPage() {
                   onCommission={() => setReferralEmail(u.email)}
                   toggling={togglingId === u.id}
                   onToggleStatus={() => void setStatus(u)}
-                  onReview={async (decision) => {
-                    try {
-                      const res = await apiSend('post', `/api/v1/admin/onboarding/${u.id}/review`, { decision, remarks: '' })
-                      toast.push(res.message || decision, 'success')
-                      await qc.invalidateQueries({ queryKey: ['manage-users'] })
-                    } catch (e) {
-                      toast.push(e instanceof ApiError ? e.message : 'Review failed', 'error')
-                    }
-                  }}
+                  onReview={() => setReviewUserId(u.id)}
                 />
               ))}
               </TableBody>
@@ -380,6 +374,13 @@ export function ManageUsersPage() {
         </DialogContent>
       </Dialog>
 
+      <VerificationReviewDialog
+        userId={reviewUserId}
+        open={reviewUserId != null}
+        onOpenChange={(open) => !open && setReviewUserId(null)}
+        onReviewed={() => void qc.invalidateQueries({ queryKey: ['manage-users'] })}
+      />
+
     </div>
   )
 }
@@ -397,7 +398,7 @@ function UserRow({
   onCommission: () => void
   toggling: boolean
   onToggleStatus: () => void
-  onReview: (decision: string) => void
+  onReview: () => void
 }) {
   const active = u.status === 'Active'
   return (
@@ -416,12 +417,10 @@ function UserRow({
       <TableCell className="px-3 text-center font-semibold">{u.websiteCount}</TableCell>
       <TableCell className="px-3 whitespace-nowrap">
         <Badge variant={badgeVariantFromTone(u.documentStatusTone)}>{u.documentStatus || 'Not Submitted'}</Badge>
-        <span className="mt-1 flex flex-wrap gap-1">
-          {['Approved', 'Resubmission Required', 'Rejected'].map((decision) => (
-            <Button key={decision} variant="link" size="sm" className="h-auto px-1" onClick={() => onReview(decision)}>
-              {decision}
-            </Button>
-          ))}
+        <span className="mt-1 flex">
+          <Button variant="link" size="sm" className="h-auto px-1" onClick={onReview}>
+            View
+          </Button>
         </span>
       </TableCell>
       <TableCell className="px-3">

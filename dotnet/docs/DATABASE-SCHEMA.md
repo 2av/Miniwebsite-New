@@ -532,11 +532,30 @@ Entity `FranchiseVerification`. Primary key `Id`. Indexes: UNIQUE(UserId).
 | AdminRemarks | longtext | Yes |
 | CreatedAt | datetime(6) | Yes |
 | DocumentPath | varchar(500) | Yes |
+| AcceptedAt | datetime(6) | Yes |
+| AgreementVersion | varchar(40) | Yes |
+| PanFullName | varchar(150) | Yes |
+| PanNumber | varchar(10) | Yes |
 | ReviewedAt | datetime(6) | Yes |
 | ReviewedBy | longtext | Yes |
 | Status | varchar(20) | No |
 | SubmittedAt | datetime(6) | Yes |
 | UpdatedAt | datetime(6) | Yes |
+| UserId | int | No |
+
+### verification_review_events
+Entity `VerificationReviewEvent`. Primary key `Id`. Indexes: INDEX(UserId).
+
+One row is one message in the verification thread. `Kind` is `submitted`, `approved`, `rejected`, or `resubmission`.
+
+| Column | Type | Null |
+|---|---|---|
+| Id | int identity | No |
+| ActorEmail | varchar(255) | Yes |
+| ActorName | varchar(150) | Yes |
+| Comment | varchar(2000) | Yes |
+| CreatedAt | datetime(6) | Yes |
+| Kind | varchar(20) | No |
 | UserId | int | No |
 
 ### invoices

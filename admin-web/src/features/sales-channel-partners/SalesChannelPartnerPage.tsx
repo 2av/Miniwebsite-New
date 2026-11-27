@@ -18,6 +18,7 @@ import {
 } from '@/features/sales-channel-partners/partners'
 import type { SalesChannelPartnerRow } from '@/shared/types/api'
 import { ApiError, apiSend } from '@/shared/api/client'
+import { VerificationReviewPanel } from '@/features/onboarding/VerificationReviewDialog'
 import { badgeVariantFromTone } from '@/shared/lib/badgeTone'
 import { openInvoiceById } from '@/shared/lib/invoiceDownload'
 import { FiltersButton, FiltersDrawer } from '@/shared/ui/FiltersDrawer'
@@ -790,38 +791,18 @@ function SalesChannelPartnerPage({ partner }: { partner: SalesChannelPartnerType
       </Dialog>
 
       <Dialog open={!!documents} onOpenChange={(open) => !open && setDocuments(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Documents — {documents?.name}</DialogTitle>
-            <DialogDescription>{documents?.documentStatus || 'Not Submitted'}</DialogDescription>
+            <DialogTitle>Verification — {documents?.name}</DialogTitle>
+            <DialogDescription>Read the submitted details, then approve, reject, or ask for a resubmission.</DialogDescription>
           </DialogHeader>
-          <div className="space-y-2 text-sm">
-            <DocumentLink label="PAN" href={documents?.panDocumentUrl} />
-            <DocumentLink label="ID front" href={documents?.frontDocumentUrl} />
-            <DocumentLink label="ID back" href={documents?.backDocumentUrl} />
-            <div className="flex flex-wrap gap-2 pt-2">
-              {['Approved', 'Resubmission Required', 'Rejected'].map((decision) => (
-                <Button
-                  key={decision}
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    if (!documents) return
-                    void apiSend('post', `/api/v1/admin/onboarding/${documents.id}/review`, { decision, remarks: '' })
-                      .then((res) => {
-                        toast.push(res.message || decision, 'success')
-                        setDocuments(null)
-                        void invalidate()
-                      })
-                      .catch((e) => toast.push(e instanceof ApiError ? e.message : 'Review failed', 'error'))
-                  }}
-                >
-                  {decision}
-                </Button>
-              ))}
-            </div>
-            {slug === 'field-sales-team' && documents ? <FieldSalesFiles userId={documents.id} /> : null}
-          </div>
+          {documents ? (
+            <VerificationReviewPanel
+              userId={documents.id}
+              onReviewed={() => void invalidate()}
+            />
+          ) : null}
+          {slug === 'field-sales-team' && documents ? <FieldSalesFiles userId={documents.id} /> : null}
         </DialogContent>
       </Dialog>
     </div>
@@ -1185,15 +1166,6 @@ function FieldSalesFiles({ userId }: { userId: number }) {
         Save deal
       </Button>
     </div>
-  )
-}
-
-function DocumentLink({ label, href }: { label: string; href?: string | null }) {
-  if (!href) return <div className="text-muted-foreground">{label}: not uploaded</div>
-  return (
-    <a className="block text-rose-700 underline" href={href} target="_blank" rel="noreferrer">
-      View {label}
-    </a>
   )
 }
 

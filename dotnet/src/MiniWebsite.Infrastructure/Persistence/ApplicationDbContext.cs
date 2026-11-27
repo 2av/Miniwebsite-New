@@ -53,6 +53,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<UserCustomCategory> UserCustomCategories => Set<UserCustomCategory>();
     public DbSet<UserBankDetails> UserBankDetails => Set<UserBankDetails>();
     public DbSet<FranchiseVerification> FranchiseVerifications => Set<FranchiseVerification>();
+    public DbSet<VerificationReviewEvent> VerificationReviewEvents => Set<VerificationReviewEvent>();
     public DbSet<UploadedFile> UploadedFiles => Set<UploadedFile>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

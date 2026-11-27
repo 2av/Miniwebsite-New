@@ -21,6 +21,13 @@ public class AdminOnboardingController : ControllerBase
         _fieldSales = fieldSales;
     }
 
+    [HttpGet("{userId:int}/verification")]
+    public async Task<ActionResult<ApiResult<VerificationReviewDetailsDto>>> Verification(int userId, CancellationToken ct)
+    {
+        var result = await _review.GetAsync(userId, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
     [HttpPost("{userId:int}/review")]
     public async Task<ActionResult<ApiResult>> Review(
         int userId, [FromBody] ReviewDocumentsRequest request, CancellationToken ct)

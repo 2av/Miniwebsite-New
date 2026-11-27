@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { apiGet, apiSend, apiUploadForm, ApiError } from '@/shared/api/client'
+import { apiGet, apiSend, ApiError } from '@/shared/api/client'
 import { useAuthSession } from '@/shared/auth/useAuthSession'
 import { PortalPageHeader } from '@/components/layout/PortalPageHeader'
 
@@ -10,761 +10,926 @@ type VerificationData = {
   canSubmit: boolean
   agreementPaid: boolean
   isLocked: boolean
-  panCardUrl?: string | null
-  aadhaarFrontUrl?: string | null
-  aadhaarBackUrl?: string | null
-  gstCertificateUrl?: string | null
-  agreementUrl?: string | null
+  adminRemarks?: string | null
   gstNumber?: string | null
-  bankName?: string | null
   accountHolder?: string | null
   accountNumber?: string | null
   ifscCode?: string | null
   upiId?: string | null
-  upiName?: string | null
   electronicAcceptance: boolean
-  adminRemarks?: string | null
-  reviewedAtDisplay?: string | null
-  reviewedBy?: string | null
+  panNumber?: string | null
+  panFullName?: string | null
+  addressLine?: string | null
+  area?: string | null
+  district?: string | null
+  city?: string | null
+  state?: string | null
+  country?: string | null
+  pincode?: string | null
+  agreementTitle?: string | null
+  agreementContentType?: string | null
+  agreementVersion?: string | null
+  agreementEffectiveDate?: string | null
+  history: HistoryItem[]
 }
 
-type DocSlot = 'pan' | 'front' | 'back' | 'gst' | 'agreement'
-type DocPreview = Partial<Record<DocSlot, string>>
+type HistoryItem = {
+  kind: string
+  label: string
+  comment?: string | null
+  actor?: string | null
+  atDisplay: string
+  fromAdmin: boolean
+}
 
-type BankForm = {
-  bankName: string
+type FormState = {
+  panNumber: string
+  panFullName: string
+  addressLine: string
+  area: string
+  district: string
+  city: string
+  state: string
+  country: string
+  pincode: string
   accountHolder: string
   accountNumber: string
+  confirmAccountNumber: string
   ifscCode: string
   upiId: string
-  upiName: string
+  gstNumber: string
 }
+
+const EMPTY_FORM: FormState = {
+  panNumber: '',
+  panFullName: '',
+  addressLine: '',
+  area: '',
+  district: '',
+  city: '',
+  state: '',
+  country: 'India',
+  pincode: '',
+  accountHolder: '',
+  accountNumber: '',
+  confirmAccountNumber: '',
+  ifscCode: '',
+  upiId: '',
+  gstNumber: '',
+}
+
+const INDIAN_STATES = [
+  'Andhra Pradesh',
+  'Arunachal Pradesh',
+  'Assam',
+  'Bihar',
+  'Chhattisgarh',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jharkhand',
+  'Karnataka',
+  'Kerala',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Manipur',
+  'Meghalaya',
+  'Mizoram',
+  'Nagaland',
+  'Odisha',
+  'Punjab',
+  'Rajasthan',
+  'Sikkim',
+  'Tamil Nadu',
+  'Telangana',
+  'Tripura',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'West Bengal',
+  'Andaman and Nicobar Islands',
+  'Chandigarh',
+  'Dadra and Nagar Haveli and Daman and Diu',
+  'Delhi',
+  'Jammu and Kashmir',
+  'Ladakh',
+  'Lakshadweep',
+  'Puducherry',
+]
+
+const COUNTRIES = ['India', 'Nepal', 'Bangladesh', 'Sri Lanka', 'United Arab Emirates', 'Singapore', 'United Kingdom', 'United States']
+
+const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/
+const IFSC_PATTERN = /^[A-Z]{4}0[A-Z0-9]{6}$/
+const PIN_PATTERN = /^[1-9][0-9]{5}$/
+const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
 
 function pick(o: Record<string, unknown>, camel: string, pascal: string) {
   return o[camel] ?? o[pascal]
 }
 
+function text(value: unknown) {
+  return typeof value === 'string' ? value : value == null ? '' : String(value)
+}
+
+function normalizeHistory(raw: unknown): HistoryItem[] {
+  const list = Array.isArray(raw) ? raw : []
+  return list.map((item) => {
+    const row = (item ?? {}) as Record<string, unknown>
+    return {
+      kind: text(pick(row, 'kind', 'Kind')),
+      label: text(pick(row, 'label', 'Label')),
+      comment: (pick(row, 'comment', 'Comment') as string | null) ?? null,
+      actor: (pick(row, 'actor', 'Actor') as string | null) ?? null,
+      atDisplay: text(pick(row, 'atDisplay', 'AtDisplay')),
+      fromAdmin: Boolean(pick(row, 'fromAdmin', 'FromAdmin')),
+    }
+  })
+}
+
 function normalize(raw: unknown): VerificationData {
   const o = (raw ?? {}) as Record<string, unknown>
   return {
-    status: String(pick(o, 'status', 'Status') ?? 'pending'),
+    status: text(pick(o, 'status', 'Status') ?? 'pending'),
     message: (pick(o, 'message', 'Message') as string | null) ?? null,
     canSubmit: Boolean(pick(o, 'canSubmit', 'CanSubmit')),
     agreementPaid: Boolean(pick(o, 'agreementPaid', 'AgreementPaid') ?? true),
     isLocked: Boolean(pick(o, 'isLocked', 'IsLocked')),
-    panCardUrl: (pick(o, 'panCardUrl', 'PanCardUrl') as string | null) ?? null,
-    aadhaarFrontUrl: (pick(o, 'aadhaarFrontUrl', 'AadhaarFrontUrl') as string | null) ?? null,
-    aadhaarBackUrl: (pick(o, 'aadhaarBackUrl', 'AadhaarBackUrl') as string | null) ?? null,
-    gstCertificateUrl: (pick(o, 'gstCertificateUrl', 'GstCertificateUrl') as string | null) ?? null,
-    agreementUrl: (pick(o, 'agreementUrl', 'AgreementUrl') as string | null) ?? null,
+    adminRemarks: (pick(o, 'adminRemarks', 'AdminRemarks') as string | null) ?? null,
     gstNumber: (pick(o, 'gstNumber', 'GstNumber') as string | null) ?? null,
-    bankName: (pick(o, 'bankName', 'BankName') as string | null) ?? null,
     accountHolder: (pick(o, 'accountHolder', 'AccountHolder') as string | null) ?? null,
     accountNumber: (pick(o, 'accountNumber', 'AccountNumber') as string | null) ?? null,
     ifscCode: (pick(o, 'ifscCode', 'IfscCode') as string | null) ?? null,
     upiId: (pick(o, 'upiId', 'UpiId') as string | null) ?? null,
-    upiName: (pick(o, 'upiName', 'UpiName') as string | null) ?? null,
     electronicAcceptance: Boolean(pick(o, 'electronicAcceptance', 'ElectronicAcceptance')),
-    adminRemarks: (pick(o, 'adminRemarks', 'AdminRemarks') as string | null) ?? null,
-    reviewedAtDisplay: (pick(o, 'reviewedAtDisplay', 'ReviewedAtDisplay') as string | null) ?? null,
-    reviewedBy: (pick(o, 'reviewedBy', 'ReviewedBy') as string | null) ?? null,
+    panNumber: (pick(o, 'panNumber', 'PanNumber') as string | null) ?? null,
+    panFullName: (pick(o, 'panFullName', 'PanFullName') as string | null) ?? null,
+    addressLine: (pick(o, 'addressLine', 'AddressLine') as string | null) ?? null,
+    area: (pick(o, 'area', 'Area') as string | null) ?? null,
+    district: (pick(o, 'district', 'District') as string | null) ?? null,
+    city: (pick(o, 'city', 'City') as string | null) ?? null,
+    state: (pick(o, 'state', 'State') as string | null) ?? null,
+    country: (pick(o, 'country', 'Country') as string | null) ?? 'India',
+    pincode: (pick(o, 'pincode', 'Pincode') as string | null) ?? null,
+    agreementTitle: (pick(o, 'agreementTitle', 'AgreementTitle') as string | null) ?? null,
+    agreementContentType: (pick(o, 'agreementContentType', 'AgreementContentType') as string | null) ?? null,
+    agreementVersion: (pick(o, 'agreementVersion', 'AgreementVersion') as string | null) ?? null,
+    agreementEffectiveDate: (pick(o, 'agreementEffectiveDate', 'AgreementEffectiveDate') as string | null) ?? null,
+    history: normalizeHistory(pick(o, 'history', 'History')),
   }
 }
 
-function statusBadge(status: string) {
-  const s = status.toLowerCase()
-  if (s === 'submitted' || s === 'pending review') {
-    return (
-      <span className="badge bg-warning text-dark">
-        <i className="fa fa-clock" aria-hidden /> Pending Review
-      </span>
-    )
+function formFrom(page: VerificationData): FormState {
+  const account = page.accountNumber || ''
+  return {
+    panNumber: page.panNumber || '',
+    panFullName: page.panFullName || '',
+    addressLine: page.addressLine || '',
+    area: page.area || '',
+    district: page.district || '',
+    city: page.city || '',
+    state: page.state || '',
+    country: page.country || 'India',
+    pincode: page.pincode || '',
+    accountHolder: page.accountHolder || '',
+    accountNumber: account,
+    confirmAccountNumber: account,
+    ifscCode: page.ifscCode || '',
+    upiId: page.upiId || '',
+    gstNumber: page.gstNumber || '',
   }
-  if (s === 'approved' || s === 'verified') {
-    return (
-      <span className="badge bg-success">
-        <i className="fa fa-check-circle" aria-hidden /> Approved
-      </span>
-    )
-  }
-  if (s === 'rejected') {
-    return (
-      <span className="badge bg-danger">
-        <i className="fa fa-times-circle" aria-hidden /> Rejected
-      </span>
-    )
-  }
-  if (s === 'resubmission' || s === 'resubmission required') {
-    return (
-      <span className="badge bg-warning text-dark">
-        <i className="fa fa-refresh" aria-hidden /> Resubmission Required
-      </span>
-    )
-  }
-  return (
-    <span className="badge bg-secondary">
-      <i className="fa fa-hourglass-half" aria-hidden /> Not Submitted
-    </span>
-  )
 }
+
+function statusView(status: string) {
+  const key = status.trim().toLowerCase()
+  if (key === 'approved' || key === 'verified') return { label: 'Approved', tone: 'ok' as const }
+  if (key === 'rejected') return { label: 'Rejected', tone: 'danger' as const }
+  if (key === 'resubmission' || key === 'resubmission required' || key === 'correction required' || key === 'resubmit')
+    return { label: 'Correction Required', tone: 'warn' as const }
+  if (key === 'under review') return { label: 'Under Review', tone: 'warn' as const }
+  if (key === 'submitted' || key === 'pending review') return { label: 'Submitted for Verification', tone: 'warn' as const }
+  return { label: 'Not Submitted', tone: 'neutral' as const }
+}
+
+function validate(form: FormState, accepted: boolean) {
+  const errors: Partial<Record<keyof FormState | 'accepted', string>> = {}
+  const pan = form.panNumber.trim().toUpperCase()
+  if (!PAN_PATTERN.test(pan)) errors.panNumber = 'Enter a valid 10-character PAN (e.g. ABCDE1234F).'
+  if (form.panFullName.trim().length < 2) errors.panFullName = 'Enter your full name as per PAN.'
+  if (!form.addressLine.trim()) errors.addressLine = 'Address is required.'
+  if (!form.area.trim()) errors.area = 'Area / Locality is required.'
+  if (!form.district.trim()) errors.district = 'District is required.'
+  if (!form.city.trim()) errors.city = 'City is required.'
+  if (!form.state.trim()) errors.state = 'Select a state.'
+  if (!form.country.trim()) errors.country = 'Select a country.'
+  if (!PIN_PATTERN.test(form.pincode.trim())) errors.pincode = 'Enter a valid 6-digit PIN code.'
+  if (form.accountHolder.trim().length < 2) errors.accountHolder = 'Account holder name is required.'
+  if (!/^\d{9,18}$/.test(form.accountNumber.trim()) && !form.accountNumber.includes('X'))
+    errors.accountNumber = 'Account number should be 9 to 18 digits.'
+  if (form.confirmAccountNumber.trim() !== form.accountNumber.trim())
+    errors.confirmAccountNumber = 'Account numbers do not match.'
+  if (!IFSC_PATTERN.test(form.ifscCode.trim().toUpperCase())) errors.ifscCode = 'Enter a valid IFSC code (e.g. SBIN0001234).'
+  const upi = form.upiId.trim()
+  if (upi && (upi.includes(' ') || !upi.includes('@') || upi.startsWith('@') || upi.endsWith('@')))
+    errors.upiId = 'Enter a valid UPI ID (e.g. yourname@upi).'
+  const gst = form.gstNumber.trim().toUpperCase()
+  if (gst && !GSTIN_PATTERN.test(gst)) errors.gstNumber = 'Enter a valid 15-character GSTIN (e.g. 27ABCDE1234F1Z5).'
+  if (!accepted) errors.accepted = 'Tick the box to confirm and accept the agreement.'
+  return errors
+}
+
+function htmlToText(html: string) {
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|h1|h2|h3|li|tr)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/[^\x20-\x7E\n]/g, ' ')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+function wrapLines(text: string, width: number) {
+  const lines: string[] = []
+  for (const raw of text.split('\n')) {
+    const row = raw.trim()
+    if (!row) {
+      lines.push('')
+      continue
+    }
+    let rest = row
+    while (rest.length > width) {
+      let cut = rest.lastIndexOf(' ', width)
+      if (cut < 24) cut = width
+      lines.push(rest.slice(0, cut).trim())
+      rest = rest.slice(cut).trim()
+    }
+    lines.push(rest)
+  }
+  return lines
+}
+
+function pdfEscape(value: string) {
+  return value.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)')
+}
+
+function downloadPdf(filename: string, title: string, body: string) {
+  const lines = wrapLines(`${title}\n\n${body}`, 88)
+  const pageLines = 46
+  const pages: string[][] = []
+  for (let i = 0; i < lines.length; i += pageLines) pages.push(lines.slice(i, i + pageLines))
+  if (pages.length === 0) pages.push([''])
+
+  const objects: string[] = []
+  const pageIds: number[] = []
+  let nextId = 3
+  const contentIds: number[] = []
+  for (let p = 0; p < pages.length; p += 1) {
+    pageIds.push(nextId)
+    contentIds.push(nextId + 1)
+    nextId += 2
+  }
+  const fontId = nextId
+  objects[1] = '<< /Type /Catalog /Pages 2 0 R >>'
+  objects[2] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pages.length} >>`
+  pages.forEach((page, index) => {
+    const commands = ['BT', '/F1 11 Tf', '50 760 Td', '14 TL']
+    page.forEach((line, lineIndex) => {
+      if (lineIndex === 0) commands.push(`(${pdfEscape(line)}) Tj`)
+      else commands.push(`T* (${pdfEscape(line)}) Tj`)
+    })
+    commands.push('ET')
+    const stream = commands.join('\n')
+    objects[pageIds[index]] =
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${contentIds[index]} 0 R /Resources << /Font << /F1 ${fontId} 0 R >> >> >>`
+    objects[contentIds[index]] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`
+  })
+  objects[fontId] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+
+  let pdf = '%PDF-1.4\n'
+  const offsets = [0]
+  for (let id = 1; id <= fontId; id += 1) {
+    offsets[id] = pdf.length
+    pdf += `${id} 0 obj\n${objects[id]}\nendobj\n`
+  }
+  const xref = pdf.length
+  pdf += `xref\n0 ${fontId + 1}\n`
+  pdf += '0000000000 65535 f \n'
+  for (let id = 1; id <= fontId; id += 1) pdf += `${String(offsets[id]).padStart(10, '0')} 00000 n \n`
+  pdf += `trailer << /Size ${fontId + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`
+  const blob = new Blob([pdf], { type: 'application/pdf' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+const SUCCESS_MESSAGE =
+  'Your verification details have been submitted successfully! Our team will review the submitted information and update your verification status accordingly.'
+const FAILURE_MESSAGE =
+  'Something went wrong while submitting your verification details. Please check your information and try again.'
 
 export function VerificationPage() {
   const session = useAuthSession()
   const [data, setData] = useState<VerificationData | null>(null)
+  const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const [accepted, setAccepted] = useState(false)
+  const [errors, setErrors] = useState<Partial<Record<keyof FormState | 'accepted', string>>>({})
   const [error, setError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [uploadingSlot, setUploadingSlot] = useState<DocSlot | null>(null)
-  const [uploadPercent, setUploadPercent] = useState(0)
-  const [removingSlot, setRemovingSlot] = useState<DocSlot | null>(null)
-  const [slotError, setSlotError] = useState<Partial<Record<DocSlot, string>>>({})
-  const [preview, setPreview] = useState<DocPreview>({})
-  const [pendingB64, setPendingB64] = useState<DocPreview>({})
-  const [lightbox, setLightbox] = useState<string | null>(null)
-  const [gstNumber, setGstNumber] = useState('')
-  const [hasGst, setHasGst] = useState(false)
-  const [accepted, setAccepted] = useState(false)
-  const [bank, setBank] = useState<BankForm>({
-    bankName: '',
-    accountHolder: '',
-    accountNumber: '',
-    ifscCode: '',
-    upiId: '',
-    upiName: '',
+  const [open, setOpen] = useState<Record<string, boolean>>({
+    pan: true,
+    address: false,
+    bank: false,
+    gst: false,
+    agreement: true,
+    accept: true,
   })
+  const [viewer, setViewer] = useState<{ title: string; html: string } | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [agreementBusy, setAgreementBusy] = useState<'view' | 'download' | null>(null)
+  const [errorTick, setErrorTick] = useState(0)
 
-  const panRef = useRef<HTMLInputElement>(null)
-  const frontRef = useRef<HTMLInputElement>(null)
-  const backRef = useRef<HTMLInputElement>(null)
-  const gstRef = useRef<HTMLInputElement>(null)
-  const agreementRef = useRef<HTMLInputElement>(null)
-
-  async function load() {
-    if (!session?.email) return
-    try {
-      setError(null)
-      const raw = await apiGet<unknown>('/api/v1/portal/verification', { email: session.email })
-      const page = normalize(raw)
-      setData(page)
-      setPreview({
-        pan: page.panCardUrl || undefined,
-        front: page.aadhaarFrontUrl || undefined,
-        back: page.aadhaarBackUrl || undefined,
-        gst: page.gstCertificateUrl || undefined,
-        agreement: page.agreementUrl || undefined,
-      })
-      setGstNumber(page.gstNumber || '')
-      setHasGst(Boolean(page.gstNumber))
-      setAccepted(page.electronicAcceptance)
-      setBank({
-        bankName: page.bankName || '',
-        accountHolder: page.accountHolder || '',
-        accountNumber: page.accountNumber || '',
-        ifscCode: page.ifscCode || '',
-        upiId: page.upiId || '',
-        upiName: page.upiName || '',
-      })
-      setPendingB64({})
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load')
-    }
+  function showError(message: string) {
+    setError(message)
+    setErrorTick((tick) => tick + 1)
   }
 
   useEffect(() => {
-    void load()
+    if (!errorTick) return
+    document.getElementById('layoutSidenav_content')?.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [errorTick])
+
+  async function load() {
+    if (!session?.email) return
+    const raw = await apiGet<unknown>('/api/v1/portal/verification', { email: session.email })
+    const page = normalize(raw)
+    setData(page)
+    setForm(formFrom(page))
+    setAccepted(page.isLocked && page.electronicAcceptance)
+  }
+
+  useEffect(() => {
+    if (!session?.email) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        setError(null)
+        const raw = await apiGet<unknown>('/api/v1/portal/verification', { email: session.email })
+        if (cancelled) return
+        const page = normalize(raw)
+        setData(page)
+        setForm(formFrom(page))
+        setAccepted(page.isLocked && page.electronicAcceptance)
+      } catch (e) {
+        if (!cancelled) showError(e instanceof Error ? e.message : 'Failed to load')
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
   }, [session?.email])
 
-  function showSlotError(slot: DocSlot, message: string | null) {
-    setSlotError((prev) => {
-      const next = { ...prev }
-      if (message) next[slot] = message
-      else delete next[slot]
+  function setField<K extends keyof FormState>(key: K, value: FormState[K]) {
+    setForm((current) => ({ ...current, [key]: value }))
+    setErrors((current) => {
+      if (!current[key]) return current
+      const next = { ...current }
+      delete next[key]
       return next
     })
   }
 
-  function applyDocuments(page: VerificationData) {
-    setData(page)
-    setPreview({
-      pan: page.panCardUrl || undefined,
-      front: page.aadhaarFrontUrl || undefined,
-      back: page.aadhaarBackUrl || undefined,
-      gst: page.gstCertificateUrl || undefined,
-      agreement: page.agreementUrl || undefined,
-    })
+  async function loadAgreement() {
+    const type = data?.agreementContentType || 'franchisee_agreement'
+    const raw = await apiGet<Record<string, unknown>>(`/api/v1/public/content/${encodeURIComponent(type)}`)
+    const title = text(raw.title ?? raw.Title ?? data?.agreementTitle ?? 'ShareBizz Partner Agreement')
+    const html = text(raw.contentHtml ?? raw.ContentHtml ?? raw.content ?? raw.Content ?? '')
+    return { title, html }
   }
 
-  async function onPick(slot: DocSlot, file: File | null) {
-    if (!file || !session?.email) return
-    const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp']
-    const extOk = /\.(jpe?g|png|gif|webp)$/i.test(file.name)
-    if (!allowed.includes(file.type) && !(file.type === '' && extOk) && !file.type.startsWith('image/')) {
-      showSlotError(slot, 'Use a JPG, PNG, GIF, or WebP image.')
-      return
-    }
-    if (file.size > 2_500_000) {
-      showSlotError(slot, 'Image is too large (max 2.5MB).')
-      return
-    }
-    showSlotError(slot, null)
-    setUploadingSlot(slot)
-    setUploadPercent(0)
-    setMsg(null)
+  async function viewAgreement() {
+    setAgreementBusy('view')
+    setError(null)
     try {
-      const form = new FormData()
-      form.append('email', session.email)
-      form.append('kind', slot)
-      form.append('file', file)
-      const res = await apiUploadForm<unknown>('/api/v1/portal/verification-document', form, setUploadPercent)
-      setUploadPercent(100)
-      applyDocuments(normalize(res.data))
-      setMsg('Document uploaded.')
+      setViewer(await loadAgreement())
     } catch (e) {
-      showSlotError(slot, e instanceof ApiError ? e.message : 'Upload failed')
+      showError(e instanceof Error ? e.message : 'Unable to open the agreement.')
     } finally {
-      setUploadingSlot(null)
+      setAgreementBusy(null)
     }
   }
 
-  async function removeSlot(slot: DocSlot) {
-    if (!session?.email || removingSlot) return
-    setRemovingSlot(slot)
-    showSlotError(slot, null)
+  async function downloadAgreement() {
+    setAgreementBusy('download')
+    setError(null)
     try {
-      const res = await apiSend<unknown>(
-        'delete',
-        `/api/v1/portal/verification-document?email=${encodeURIComponent(session.email)}&kind=${encodeURIComponent(slot)}`,
+      const doc = await loadAgreement()
+      const version = data?.agreementVersion || 'SB-PA-2026.1'
+      const effective = data?.agreementEffectiveDate || ''
+      const body = htmlToText(doc.html) || 'The agreement text is not available yet. Please contact ShareBizz.'
+      downloadPdf(
+        `ShareBizz-Partner-Agreement-${version}.pdf`,
+        `${doc.title}\nVersion ${version}${effective ? `\nEffective ${effective}` : ''}`,
+        body,
       )
-      applyDocuments(normalize(res.data))
-      setPendingB64((p) => {
-        const next = { ...p }
-        delete next[slot]
-        return next
-      })
     } catch (e) {
-      showSlotError(slot, e instanceof ApiError ? e.message : 'Could not remove the image.')
+      showError(e instanceof Error ? e.message : 'Unable to download the agreement.')
     } finally {
-      setRemovingSlot(null)
+      setAgreementBusy(null)
     }
   }
 
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    if (!session?.email || !data) return
-    const panOk = pendingB64.pan || data.panCardUrl
-    const frontOk = pendingB64.front || data.aadhaarFrontUrl
-    const backOk = pendingB64.back || data.aadhaarBackUrl
-    const gstOk = pendingB64.gst || data.gstCertificateUrl
-    const agreementOk = pendingB64.agreement || data.agreementUrl
-    if (!panOk || !frontOk || !backOk || !agreementOk || (hasGst && !gstOk)) {
-      setError(
-        hasGst
-          ? 'PAN, Aadhaar (front and back), GST certificate, and agreement are mandatory.'
-          : 'PAN, Aadhaar (front and back), and agreement are mandatory.',
-      )
-      return
-    }
-    if (hasGst && !/^[0-9A-Za-z]{15}$/.test(gstNumber.trim())) {
-      setError('Enter a valid 15-character GSTIN.')
-      return
-    }
-    if (!bank.bankName.trim() || !bank.accountHolder.trim() || !bank.accountNumber.trim() || !bank.ifscCode.trim() || !bank.upiId.trim() || !bank.upiName.trim()) {
-      setError('Bank name, account holder, account number, IFSC, UPI ID, and UPI name are required.')
-      return
-    }
-    if (!/^\d+$/.test(bank.accountNumber.trim())) {
-      setError('Account number should contain only numbers.')
-      return
-    }
-    if (bank.ifscCode.trim().length !== 11) {
-      setError('IFSC code should be exactly 11 characters.')
-      return
-    }
-    if (!bank.upiId.includes('@')) {
-      setError('Please enter a valid UPI ID (e.g., user@paytm).')
-      return
-    }
-    if (!accepted) {
-      setError('Electronic acceptance is required.')
+  async function onSubmit(event: React.FormEvent) {
+    event.preventDefault()
+    if (!session?.email || !data || data.isLocked) return
+    const problems = validate(form, accepted)
+    setErrors(problems)
+    if (Object.keys(problems).length > 0) {
+      showError('Please complete the required fields before submitting.')
+      setOpen({ pan: true, address: true, bank: true, gst: true, agreement: true, accept: true })
       return
     }
     setBusy(true)
     setMsg(null)
     setError(null)
     try {
-      const res = await apiSend<VerificationData>('post', '/api/v1/portal/verification', {
+      const res = await apiSend<unknown>('post', '/api/v1/portal/verification', {
         email: session.email,
-        panCardBase64: pendingB64.pan || null,
-        aadhaarFrontBase64: pendingB64.front || null,
-        aadhaarBackBase64: pendingB64.back || null,
-        gstCertificateBase64: pendingB64.gst || null,
-        agreementBase64: pendingB64.agreement || null,
-        gstNumber: hasGst ? gstNumber.trim().toUpperCase() : '',
-        hasGst,
-        bankName: bank.bankName.trim(),
-        accountHolder: bank.accountHolder.trim(),
-        accountNumber: bank.accountNumber.trim(),
-        ifscCode: bank.ifscCode.trim().toUpperCase(),
-        upiId: bank.upiId.trim(),
-        upiName: bank.upiName.trim(),
+        panNumber: form.panNumber.trim().toUpperCase(),
+        panFullName: form.panFullName.trim(),
+        addressLine: form.addressLine.trim(),
+        area: form.area.trim(),
+        district: form.district.trim(),
+        city: form.city.trim(),
+        state: form.state.trim(),
+        country: form.country.trim() || 'India',
+        pincode: form.pincode.trim(),
+        accountHolder: form.accountHolder.trim(),
+        accountNumber: form.accountNumber.trim(),
+        confirmAccountNumber: form.confirmAccountNumber.trim(),
+        ifscCode: form.ifscCode.trim().toUpperCase(),
+        upiId: form.upiId.trim(),
+        gstNumber: form.gstNumber.trim().toUpperCase(),
+        hasGst: Boolean(form.gstNumber.trim()),
         electronicAcceptance: true,
+        agreementVersion: data.agreementVersion,
       })
-      setMsg(res.message || 'Documents submitted successfully.')
+      setMsg(res.message || SUCCESS_MESSAGE)
       await load()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Submit failed')
+      showError(err instanceof ApiError ? err.message || FAILURE_MESSAGE : FAILURE_MESSAGE)
     } finally {
       setBusy(false)
     }
   }
 
   const locked = Boolean(data?.isLocked)
-  const showStatusCard = data && data.status !== 'pending'
-
-  function DocCard({
-    slot,
-    label,
-    title,
-    inputRef,
-  }: {
-    slot: DocSlot
-    label: string
-    title: string
-    inputRef: React.RefObject<HTMLInputElement | null>
-  }) {
-    const src = preview[slot]
-    const note = slotError[slot]
-    const busySlot = uploadingSlot === slot || removingSlot === slot
-    return (
-      <div className="col-md-4 mb-4">
-        <div className="upload-container text-center">
-          <div
-            className="document-placeholder mx-auto"
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              if (busySlot) return
-              if (src) setLightbox(src)
-              else if (!locked) inputRef.current?.click()
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                if (busySlot) return
-                if (src) setLightbox(src)
-                else if (!locked) inputRef.current?.click()
-              }
-            }}
-          >
-            {uploadingSlot === slot ? (
-              <div className="doc-upload-progress">
-                <span>Uploading {uploadPercent}%</span>
-                <div className="doc-upload-track" aria-hidden>
-                  <div className="doc-upload-fill" style={{ width: `${uploadPercent}%` }} />
-                </div>
-              </div>
-            ) : src ? (
-              <img src={src} alt={`${title} preview`} />
-            ) : note ? (
-              <p className="doc-box-note">{note}</p>
-            ) : (
-              <span>{label}</span>
-            )}
-            {src && note && uploadingSlot !== slot ? <p className="doc-box-note doc-box-note-overlay">{note}</p> : null}
-            {src && !locked && !busySlot ? (
-              <button
-                type="button"
-                className="doc-remove"
-                aria-label={`Remove ${title}`}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  void removeSlot(slot)
-                }}
-              >
-                <i className="fa fa-times" aria-hidden />
-              </button>
-            ) : null}
-          </div>
-          <p className="addlogo">{title}</p>
-          {!locked ? (
-            <div className="file-upload-visible">
-              <label className={`choose-btn${busySlot ? ' disabled' : ''}`}>
-                Choose File
-                <input
-                  ref={inputRef}
-                  type="file"
-                  accept=".jpg,.jpeg,.png,.gif,.webp,image/*"
-                  className="verification-file-input"
-                  disabled={busySlot}
-                  onChange={(e) => {
-                    const picked = e.target.files?.[0] ?? null
-                    e.target.value = ''
-                    void onPick(slot, picked)
-                  }}
-                />
-              </label>
-            </div>
-          ) : null}
-        </div>
-      </div>
-    )
-  }
+  const status = data ? statusView(data.status) : null
+  const states = form.state && !INDIAN_STATES.includes(form.state) ? [form.state, ...INDIAN_STATES] : INDIAN_STATES
+  const countries = form.country && !COUNTRIES.includes(form.country) ? [form.country, ...COUNTRIES] : COUNTRIES
 
   return (
     <>
       <PortalPageHeader
         title="Document Verification"
-        subtitle="Submit PAN, Aadhaar, GST details, agreement, bank and UPI details, and electronic acceptance."
+        subtitle="Complete your verification details to activate your account for all eligible features, including payouts, commissions and partner benefits."
       />
 
       {!data && !error ? <p className="mw-helper-text">Loading…</p> : null}
-      {error ? (
-        <div className="mw-alert mw-alert-danger mb-3" role="alert">
-          <i className="fa fa-exclamation-circle mw-alert-icon" aria-hidden />
-          <div className="mw-alert-body">{error}</div>
-        </div>
-      ) : null}
-      {msg ? (
-        <div className="mw-alert mw-alert-success mb-3" role="alert">
-          <i className="fa fa-check-circle mw-alert-icon" aria-hidden />
-          <div className="mw-alert-body">{msg}</div>
-        </div>
-      ) : null}
+      {error ? <div className="dv-status dv-status-danger" role="alert">{error}</div> : null}
+      {msg ? <div className="dv-status dv-status-ok" role="status">{msg}</div> : null}
 
       {data ? (
-        <div className="mw-card mb-4">
-          <div className="mw-card-body">
-            {!data.agreementPaid ? (
-              <div className="alert alert-warning">
-                Document verification opens after payment.{' '}
-                <Link to="/payment/membership">Pay membership</Link>
-              </div>
-            ) : null}
+        <form className="dv-page" onSubmit={onSubmit}>
+          {!data.agreementPaid ? (
+            <div className="dv-status dv-status-warn">
+              Document verification opens after payment. <Link to="/payment/membership">Pay membership</Link>
+            </div>
+          ) : null}
 
-            <h2 className="heading mw-section-title mb-1">KYC documents</h2>
-            <p className="text-muted mb-4 page_title_description">
-              <strong className="text-danger">All items are mandatory.</strong>
-            </p>
-
-            <form id="verificationForm" onSubmit={onSubmit}>
-              <div className="row">
-                <DocCard slot="pan" label="PAN CARD" title="PAN" inputRef={panRef} />
-                <DocCard slot="front" label="AADHAAR FRONT" title="Aadhaar front" inputRef={frontRef} />
-                <DocCard slot="back" label="AADHAAR BACK" title="Aadhaar back" inputRef={backRef} />
-                {hasGst ? <DocCard slot="gst" label="GST CERTIFICATE" title="GST certificate" inputRef={gstRef} /> : null}
-                <DocCard slot="agreement" label="AGREEMENT" title="Agreement" inputRef={agreementRef} />
-              </div>
-
-              <section className="mw-bank-details-section mb-4 pt-2">
-                <h2 className="heading mw-section-title">GST details</h2>
-                <label className="flex items-center gap-2 mb-3 text-sm">
-                  <input type="checkbox" checked={hasGst} disabled={locked} onChange={(e) => setHasGst(e.target.checked)} />
-                  I have GST
-                </label>
-                {hasGst ? (
-                <div className="mw-form-grid-2">
-                  <div className="mw-form-group">
-                    <label className="mw-label" htmlFor="gstNumber">
-                      GSTIN <span className="req">*</span>
-                    </label>
-                    <input
-                      id="gstNumber"
-                      className="form-control mw-input"
-                      value={gstNumber}
-                      maxLength={15}
-                      placeholder="15-character GSTIN"
-                      readOnly={locked}
-                      onChange={(e) => setGstNumber(e.target.value.toUpperCase())}
-                    />
-                  </div>
-                </div>
-                ) : null}
-              </section>
-
-              <section className="mw-bank-details-section mb-4 pt-2 border-t border-border">
-                <h2 className="heading mw-section-title">Bank and UPI details</h2>
-                <div className="mw-form-grid-2">
-                  {(
-                    [
-                      ['bankName', 'Bank name', 'Enter bank name'],
-                      ['accountHolder', 'Account holder name', 'Account holder name'],
-                      ['accountNumber', 'Account number', 'Enter account number'],
-                      ['ifscCode', 'IFSC code', '11-character IFSC'],
-                      ['upiId', 'UPI ID', 'name@bank'],
-                      ['upiName', 'UPI name', 'Name on UPI'],
-                    ] as const
-                  ).map(([key, label, placeholder]) => (
-                    <div className="mw-form-group" key={key}>
-                      <label className="mw-label" htmlFor={key}>
-                        {label} <span className="req">*</span>
-                      </label>
-                      <input
-                        id={key}
-                        className="form-control mw-input"
-                        placeholder={placeholder}
-                        value={bank[key]}
-                        readOnly={locked}
-                        onChange={(e) => setBank((current) => ({ ...current, [key]: e.target.value }))}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </section>
-
-              <section className="mb-4 pt-2 border-t border-border">
-                <h2 className="heading mw-section-title">Electronic acceptance</h2>
-                <label className="flex items-start gap-3 text-sm text-sb-ink">
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={accepted}
-                    disabled={locked}
-                    onChange={(e) => setAccepted(e.target.checked)}
-                  />
-                  <span>
-                    I confirm that the PAN, Aadhaar, GST details, agreement, and bank/UPI details submitted here are
-                    true, and I electronically accept them for ShareBizz verification.
-                  </span>
-                </label>
-              </section>
-
-              {!locked ? (
-                <div className="text-center">
-                  <button
-                    type="submit"
-                    name="submit_documents"
-                    className="sb-btn-primary px-6"
-                    disabled={busy || !data.agreementPaid}
-                  >
-                    {busy ? 'Submitting…' : 'Submit all KYC documents'}
-                  </button>
-                </div>
+          {status?.label === 'Approved' ? (
+            <div className="dv-approved-row">
+              <span className="dv-approved">
+                <i className="fa fa-check-circle" aria-hidden />
+                Approved
+              </span>
+              {data.history.length > 0 ? (
+                <button type="button" className="dv-history-btn" aria-label="Review history" onClick={() => setHistoryOpen(true)}>
+                  <i className="fa fa-history" aria-hidden />
+                </button>
               ) : null}
-            </form>
-
-            {showStatusCard ? (
-              <div className="mt-4">
-                <div className="card">
-                  <div className="card-header">
-                    <h4 className="mb-0 verification_title" style={{ fontSize: 18 }}>
-                      <i className="fa fa-info-circle" aria-hidden /> Verification Status
-                    </h4>
-                  </div>
-                  <div className="card-body">
-                    <div className="row">
-                      <div className="col-md-6">
-                        <div className="mb-3">
-                          <strong>Status:</strong> {statusBadge(data.status)}
-                        </div>
-                        {data.reviewedAtDisplay ? (
-                          <div className="mb-3">
-                            <strong>Reviewed On:</strong>{' '}
-                            <span className="text-muted">{data.reviewedAtDisplay}</span>
-                          </div>
-                        ) : null}
-                        {data.reviewedBy ? (
-                          <div className="mb-3">
-                            <strong>Reviewed By:</strong>{' '}
-                            <span className="text-muted">{data.reviewedBy}</span>
-                          </div>
-                        ) : null}
-                      </div>
-                      <div className="col-md-6">
-                        {data.adminRemarks ? (
-                          <div className="mb-3">
-                            <strong>Admin Remarks:</strong>
-                            <div className="mt-2 rounded border bg-light p-3">
-                              <i className="fa fa-comment" aria-hidden /> {data.adminRemarks}
-                            </div>
-                          </div>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    {data.status === 'submitted' ? (
-                      <div className="mt-3 rounded border border-warning bg-warning p-3 text-dark">
-                        <i className="fa fa-clock" aria-hidden />{' '}
-                        <strong>
-                          Thanks for sharing the Documents. Our team will verify it and confirm within 48 hrs.
-                        </strong>
-                      </div>
-                    ) : null}
-                    {data.status === 'approved' || data.status === 'verified' ? (
-                      <div className="mt-3 rounded border border-success bg-success p-3 text-white">
-                        <i className="fa fa-check-circle" aria-hidden />{' '}
-                        <strong>Congratulations! Your documents have been approved successfully.</strong>
-                      </div>
-                    ) : null}
-                    {data.status === 'rejected' ? (
-                      <div className="mt-3 rounded border border-danger bg-danger p-3 text-white">
-                        <i className="fa fa-exclamation-triangle" aria-hidden />{' '}
-                        <strong>Your documents have been rejected. Please upload new documents.</strong>
-                      </div>
-                    ) : null}
-                  </div>
+            </div>
+          ) : status && status.tone !== 'neutral' && data.message ? (
+            <div className={`dv-status dv-status-${status.tone}`}>
+              <div className="dv-status-row">
+                <div>
+                  <strong>{status.label}</strong>
+                  <span>{data.message}</span>
+                  {data.adminRemarks && data.history.length === 0 ? <div className="dv-remarks">Remarks: {data.adminRemarks}</div> : null}
                 </div>
+                {data.history.length > 0 ? (
+                  <button type="button" className="dv-history-btn" aria-label="Review history" onClick={() => setHistoryOpen(true)}>
+                    <i className="fa fa-history" aria-hidden />
+                  </button>
+                ) : null}
               </div>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
-      {lightbox ? (
-        <div className="mw-modal is-open" role="dialog" aria-modal onClick={() => setLightbox(null)}>
-          <div className="mw-modal-backdrop" />
-          <div className="mw-modal-panel mw-modal-lg" onClick={(e) => e.stopPropagation()}>
-            <div className="mw-modal-header">
-              <h2 className="mw-modal-title">Document Preview</h2>
-              <button type="button" className="mw-modal-close" onClick={() => setLightbox(null)}>
-                ×
+            </div>
+          ) : data.history.length > 0 ? (
+            <div className="dv-approved-row">
+              <button type="button" className="dv-history-btn" aria-label="Review history" onClick={() => setHistoryOpen(true)}>
+                <i className="fa fa-history" aria-hidden />
               </button>
             </div>
-            <div className="mw-modal-body text-center">
-              <img src={lightbox} alt="Document" className="img-fluid" style={{ maxHeight: '70vh' }} />
+          ) : null}
+
+          <section className="dv-banner">
+            <span className="dv-banner-icon" aria-hidden>
+              <i className="fa fa-shield" />
+            </span>
+            <div>
+              <h2>Why is this required?</h2>
+              <p>
+                These details help us verify your identity, maintain compliance, set up your payouts and complete the partner agreement with ShareBizz.
+              </p>
+            </div>
+          </section>
+
+          <Section
+            id="pan"
+            number="01"
+            title="PAN Verification"
+            icon="fa-id-card"
+            badge="Mandatory"
+            open={open.pan}
+            onToggle={() => setOpen((current) => ({ ...current, pan: !current.pan }))}
+          >
+            <div className="dv-grid">
+              <Field label="PAN Number" required error={errors.panNumber}>
+                <input
+                  value={form.panNumber}
+                  maxLength={10}
+                  placeholder="Enter 10-character PAN (e.g. ABCDE1234F)"
+                  disabled={locked}
+                  onChange={(event) => setField('panNumber', event.target.value.toUpperCase())}
+                />
+              </Field>
+              <Field label="Full Name as per PAN" required error={errors.panFullName}>
+                <input
+                  value={form.panFullName}
+                  placeholder="Enter your full name (e.g. Rahul Sharma)"
+                  disabled={locked}
+                  onChange={(event) => setField('panFullName', event.target.value)}
+                />
+              </Field>
+            </div>
+          </Section>
+
+          <Section
+            id="address"
+            number="02"
+            title="Address Verification"
+            icon="fa-map-marker"
+            badge="Mandatory"
+            open={open.address}
+            onToggle={() => setOpen((current) => ({ ...current, address: !current.address }))}
+          >
+            <div className="dv-grid">
+              <Field label="Address" required error={errors.addressLine}>
+                <input
+                  value={form.addressLine}
+                  placeholder="Enter house number, building, street, etc."
+                  disabled={locked}
+                  onChange={(event) => setField('addressLine', event.target.value)}
+                />
+              </Field>
+              <Field label="Area / Locality" required error={errors.area}>
+                <input
+                  value={form.area}
+                  placeholder="Enter area or locality"
+                  disabled={locked}
+                  onChange={(event) => setField('area', event.target.value)}
+                />
+              </Field>
+              <Field label="District" required error={errors.district}>
+                <input
+                  value={form.district}
+                  placeholder="Enter district"
+                  disabled={locked}
+                  onChange={(event) => setField('district', event.target.value)}
+                />
+              </Field>
+              <Field label="City" required error={errors.city}>
+                <input
+                  value={form.city}
+                  placeholder="Enter city"
+                  disabled={locked}
+                  onChange={(event) => setField('city', event.target.value)}
+                />
+              </Field>
+              <Field label="State" required error={errors.state}>
+                <select value={form.state} disabled={locked} onChange={(event) => setField('state', event.target.value)}>
+                  <option value="">Select state</option>
+                  {states.map((state) => (
+                    <option key={state} value={state}>{state}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Country" required error={errors.country}>
+                <select value={form.country} disabled={locked} onChange={(event) => setField('country', event.target.value)}>
+                  {countries.map((country) => (
+                    <option key={country} value={country}>{country}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Pincode" required error={errors.pincode}>
+                <input
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={form.pincode}
+                  placeholder="Enter 6-digit pincode"
+                  disabled={locked}
+                  onChange={(event) => setField('pincode', event.target.value.replace(/\D/g, '').slice(0, 6))}
+                />
+              </Field>
+            </div>
+          </Section>
+
+          <Section
+            id="bank"
+            number="03"
+            title="Bank / UPI Verification"
+            icon="fa-university"
+            badge="Mandatory"
+            open={open.bank}
+            onToggle={() => setOpen((current) => ({ ...current, bank: !current.bank }))}
+          >
+            <div className="dv-grid">
+              <Field label="Account Holder Name" required error={errors.accountHolder}>
+                <input
+                  value={form.accountHolder}
+                  placeholder="Enter bank account holder name"
+                  disabled={locked}
+                  onChange={(event) => setField('accountHolder', event.target.value)}
+                />
+              </Field>
+              <Field label="Account Number" required error={errors.accountNumber}>
+                <input
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={form.accountNumber}
+                  placeholder="Enter account number"
+                  disabled={locked}
+                  onChange={(event) => setField('accountNumber', event.target.value.replace(/[^\d]/g, ''))}
+                />
+              </Field>
+              <Field label="Confirm Account Number" required error={errors.confirmAccountNumber}>
+                <input
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={form.confirmAccountNumber}
+                  placeholder="Re-enter account number"
+                  disabled={locked}
+                  onChange={(event) => setField('confirmAccountNumber', event.target.value.replace(/[^\d]/g, ''))}
+                />
+              </Field>
+              <Field label="IFSC Code" required error={errors.ifscCode}>
+                <input
+                  value={form.ifscCode}
+                  maxLength={11}
+                  placeholder="Enter IFSC code (e.g. SBIN0001234)"
+                  disabled={locked}
+                  onChange={(event) => setField('ifscCode', event.target.value.toUpperCase())}
+                />
+              </Field>
+              <Field label="UPI ID (Optional)" error={errors.upiId}>
+                <input
+                  value={form.upiId}
+                  placeholder="Enter your UPI ID (e.g. yourname@upi)"
+                  disabled={locked}
+                  onChange={(event) => setField('upiId', event.target.value)}
+                />
+              </Field>
+            </div>
+          </Section>
+
+          <Section
+            id="gst"
+            number="04"
+            title="GST Registration"
+            icon="fa-file-text-o"
+            badge="Optional"
+            optional
+            open={open.gst}
+            onToggle={() => setOpen((current) => ({ ...current, gst: !current.gst }))}
+          >
+            <div className="dv-grid">
+              <Field label="GSTIN (Optional)" error={errors.gstNumber}>
+                <input
+                  value={form.gstNumber}
+                  maxLength={15}
+                  placeholder="Enter 15-character GSTIN (e.g. 27ABCDE1234F1Z5)"
+                  disabled={locked}
+                  onChange={(event) => setField('gstNumber', event.target.value.toUpperCase())}
+                />
+              </Field>
+              <div className="dv-gst-note">
+                <i className="fa fa-info-circle" aria-hidden />
+                <span>
+                  Provide your GSTIN if you are GST-registered and wish to be considered for applicable GST benefits (e.g. Input Tax Credit), subject to applicable rules.
+                </span>
+              </div>
+            </div>
+          </Section>
+
+          <Section
+            id="agreement"
+            number="05"
+            title="Agreement"
+            icon="fa-file-text"
+            open={open.agreement}
+            onToggle={() => setOpen((current) => ({ ...current, agreement: !current.agreement }))}
+          >
+            <p className="dv-help">
+              Please read the {data.agreementTitle || 'ShareBizz Partner Agreement'} carefully before giving your acceptance.
+            </p>
+            <div className="dv-actions">
+              <button type="button" className="dv-outline" disabled={agreementBusy !== null} onClick={() => void viewAgreement()}>
+                <i className="fa fa-eye" aria-hidden /> {agreementBusy === 'view' ? 'Opening…' : 'View Agreement'}
+              </button>
+              <button type="button" className="dv-outline" disabled={agreementBusy !== null} onClick={() => void downloadAgreement()}>
+                <i className="fa fa-download" aria-hidden /> {agreementBusy === 'download' ? 'Preparing…' : 'Download Agreement (PDF)'}
+              </button>
+            </div>
+            <p className="dv-meta">
+              Version {data.agreementVersion || 'SB-PA-2026.1'}
+              {data.agreementEffectiveDate ? ` · Effective ${data.agreementEffectiveDate}` : ''}
+            </p>
+          </Section>
+
+          <Section
+            id="accept"
+            number="06"
+            title="Electronic Acceptance"
+            icon="fa-shield"
+            open={open.accept}
+            onToggle={() => setOpen((current) => ({ ...current, accept: !current.accept }))}
+          >
+            <div className="dv-accept">
+              <h3>I hereby confirm that:</h3>
+              <ul>
+                <li>All the information provided above (PAN, address, bank/UPI and GSTIN, if any) is true, correct and complete to the best of my knowledge.</li>
+                <li>I have read, understood and agree to the terms and conditions of the ShareBizz Partner Agreement.</li>
+                <li>I understand that incorrect or invalid bank or UPI details may result in payment failure, delay or non-receipt of payouts/commissions, and ShareBizz shall not be responsible for such errors arising from the incorrect details provided by me.</li>
+                <li>I agree to notify ShareBizz of any changes in my details (e.g. address, bank, UPI or GSTIN) in a timely manner.</li>
+              </ul>
+              <label className="dv-check">
+                <input
+                  type="checkbox"
+                  checked={accepted}
+                  disabled={locked}
+                  onChange={(event) => {
+                    setAccepted(event.target.checked)
+                    setErrors((current) => {
+                      if (!current.accepted) return current
+                      const next = { ...current }
+                      delete next.accepted
+                      return next
+                    })
+                  }}
+                />
+                <span>
+                  I confirm that the above information is accurate and complete, and that I have read, understood and agree to the ShareBizz Partner Agreement and the declarations mentioned above.
+                </span>
+              </label>
+              {errors.accepted ? <p className="dv-field-error">{errors.accepted}</p> : null}
+            </div>
+          </Section>
+
+          {!locked ? (
+            <button className="dv-submit" type="submit" disabled={busy || !data.agreementPaid || !data.canSubmit}>
+              <i className="fa fa-paper-plane" aria-hidden /> {busy ? 'Submitting…' : 'Submit for Verification'}
+            </button>
+          ) : null}
+        </form>
+      ) : null}
+
+      {historyOpen ? (
+        <div className="mw-modal is-open" role="dialog" aria-modal aria-label="Review history" onClick={() => setHistoryOpen(false)}>
+          <div className="mw-modal-backdrop" />
+          <div className="mw-modal-panel mw-modal-lg" onClick={(event) => event.stopPropagation()}>
+            <div className="mw-modal-header">
+              <h2 className="mw-modal-title">Review history</h2>
+              <button type="button" className="mw-modal-close" onClick={() => setHistoryOpen(false)}>×</button>
+            </div>
+            <div className="mw-modal-body">
+              <ol className="dv-thread-list">
+                {data?.history.map((item, index) => (
+                  <li key={`${item.kind}-${item.atDisplay}-${index}`} className={item.fromAdmin ? `is-${item.kind}` : 'is-submitted'}>
+                    <div>
+                      <strong>{item.label}</strong>
+                      <span>{item.atDisplay}</span>
+                    </div>
+                    {item.actor ? <p className="dv-thread-actor">{item.fromAdmin ? 'Reviewer' : 'You'}: {item.actor}</p> : null}
+                    {item.comment ? <p>{item.comment}</p> : null}
+                  </li>
+                ))}
+              </ol>
             </div>
           </div>
         </div>
       ) : null}
 
-      <style>{`
-        .document-placeholder {
-          position: relative;
-          width: 200px;
-          height: 200px;
-          border: 2px solid darkgray;
-          overflow: hidden;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          margin: 0 auto;
-          background: #fff;
-        }
-        .document-placeholder span {
-          font-weight: 500;
-          font-size: 18px;
-          line-height: 33px;
-          text-align: center;
-          color: #666;
-        }
-        .doc-box-note {
-          margin: 0;
-          padding: 0 10px;
-          font-size: 11px;
-          font-weight: 500;
-          line-height: 1.35;
-          text-align: center;
-          color: #b42318;
-        }
-        .doc-box-note-overlay {
-          position: absolute;
-          left: 6px;
-          right: 6px;
-          bottom: 6px;
-          padding: 4px 6px;
-          background: rgba(255, 255, 255, 0.94);
-          border-radius: 4px;
-        }
-        .doc-remove {
-          position: absolute;
-          top: 6px;
-          right: 6px;
-          z-index: 2;
-          width: 22px;
-          height: 22px;
-          padding: 0;
-          border: 0;
-          border-radius: 50%;
-          background: rgba(15, 23, 42, 0.72);
-          color: #fff;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          font-size: 12px;
-          line-height: 1;
-        }
-        .doc-remove:hover { background: #dc3545; }
-        .doc-upload-progress {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 6px;
-          width: 100%;
-          padding: 12px;
-          color: #334155;
-        }
-        .doc-upload-progress span {
-          font-size: 12px;
-          font-weight: 600;
-          line-height: 1.3;
-          letter-spacing: 0;
-        }
-        .doc-upload-track {
-          width: 80%;
-          height: 4px;
-          border-radius: 999px;
-          background: #e2e8f0;
-          overflow: hidden;
-        }
-        .doc-upload-fill {
-          height: 100%;
-          border-radius: 999px;
-          background: #007bff;
-          transition: width 0.15s ease;
-        }
-        .document-placeholder img {
-          max-width: 100%;
-          max-height: 100%;
-          width: auto;
-          height: auto;
-          object-fit: contain;
-          border-radius: 8px;
-        }
-        .upload-container { background: white; padding: 20px; }
-        .addlogo {
-          font-size: 18px !important;
-          margin-bottom: 10px;
-          margin-top: 15px;
-          text-align: center;
-        }
-        .choose-btn {
-          display: inline-block;
-          padding: 10px 20px;
-          background-color: #007bff;
-          color: white;
-          border: 0;
-          border-radius: 5px;
-          cursor: pointer;
-          font-size: 14px;
-          font-weight: 500;
-        }
-        .choose-btn:hover { background-color: #0056b3; color: white; }
-        .choose-btn.disabled { opacity: 0.7; pointer-events: none; }
-        .verification-file-input {
-          position: absolute;
-          width: 1px;
-          height: 1px;
-          padding: 0;
-          margin: -1px;
-          overflow: hidden;
-          clip: rect(0, 0, 0, 0);
-          white-space: nowrap;
-          border: 0;
-        }
-        .btn-warning {
-          background-color: #ffc107;
-          border-color: #ffc107;
-          color: #212529;
-          font-weight: bold;
-        }
-        .btn-warning:hover {
-          background-color: #e0a800;
-          border-color: #d39e00;
-          color: #212529;
-        }
-      `}</style>
+      {viewer ? (
+        <div className="mw-modal is-open" role="dialog" aria-modal aria-label={viewer.title} onClick={() => setViewer(null)}>
+          <div className="mw-modal-backdrop" />
+          <div className="mw-modal-panel mw-modal-lg" onClick={(event) => event.stopPropagation()}>
+            <div className="mw-modal-header">
+              <h2 className="mw-modal-title">{viewer.title}</h2>
+              <button type="button" className="mw-modal-close" onClick={() => setViewer(null)}>×</button>
+            </div>
+            <div className="mw-modal-body">
+              <p className="dv-meta">
+                Version {data?.agreementVersion || 'SB-PA-2026.1'}
+                {data?.agreementEffectiveDate ? ` · Effective ${data.agreementEffectiveDate}` : ''}
+              </p>
+              <div className="dv-agreement" dangerouslySetInnerHTML={{ __html: viewer.html || '<p>Agreement text is not available yet.</p>' }} />
+            </div>
+          </div>
+        </div>
+      ) : null}
     </>
+  )
+}
+
+function Section({
+  number,
+  title,
+  icon,
+  badge,
+  optional,
+  open,
+  onToggle,
+  children,
+}: {
+  id: string
+  number: string
+  title: string
+  icon: string
+  badge?: string
+  optional?: boolean
+  open: boolean
+  onToggle: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <section className={`dv-section${open ? ' is-open' : ' is-closed'}`}>
+      <button type="button" className="dv-section-head" aria-expanded={open} onClick={onToggle}>
+        <span className="dv-section-icon" aria-hidden>
+          <i className={`fa ${icon}`} />
+        </span>
+        <span className="dv-section-num">{number}</span>
+        <span className="dv-section-heading">
+          <span className="dv-section-title">{title}</span>
+          {badge ? <span className={`dv-badge ${optional ? 'dv-badge-optional' : 'dv-badge-required'}`}>{badge}</span> : null}
+        </span>
+        <i className="fa fa-chevron-down dv-chevron" aria-hidden />
+      </button>
+      <div className="dv-section-body">{children}</div>
+    </section>
+  )
+}
+
+function Field({
+  label,
+  required,
+  error,
+  children,
+}: {
+  label: string
+  required?: boolean
+  error?: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="dv-field">
+      <label>
+        {label} {required ? <span className="req">*</span> : null}
+      </label>
+      {children}
+      {error ? <p className="dv-field-error">{error}</p> : null}
+    </div>
   )
 }

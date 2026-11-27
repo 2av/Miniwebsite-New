@@ -71,8 +71,13 @@ The user accepts the invoice on the dashboard. Payment is recorded only after th
 
 ## Document verification
 
-- Not Submitted
-- Pending Review
-- Approved
-- Resubmission Required
-- Rejected
+Shown on the Document Verification page. Stored values stay short so existing rows keep working.
+
+- Not Submitted (`pending`, or no row)
+- Submitted for Verification (`submitted`, `pending review`)
+- Under Review (`under review`)
+- Approved (`approved`, `verified`)
+- Correction Required (`resubmission`, `correction required`)
+- Rejected (`rejected`)
+
+Submitting the form does not approve the user. Approval is a separate review decision. A review decision of Correction Required is stored as `resubmission`.

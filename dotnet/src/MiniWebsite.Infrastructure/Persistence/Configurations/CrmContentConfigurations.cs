@@ -227,6 +227,9 @@ public class KitAccessConfigurations :
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Status).HasMaxLength(20);
         builder.Property(x => x.DocumentPath).HasMaxLength(500);
+        builder.Property(x => x.PanNumber).HasMaxLength(10);
+        builder.Property(x => x.PanFullName).HasMaxLength(150);
+        builder.Property(x => x.AgreementVersion).HasMaxLength(40);
         builder.HasIndex(x => x.UserId).IsUnique();
         builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
     }

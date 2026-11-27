@@ -569,9 +569,10 @@ public class AdminSalesChannelPartnersService : IAdminSalesChannelPartnersServic
 
     private static string MapDocumentStatus(string? status) => (status ?? "").Trim().ToLowerInvariant() switch
     {
-        "submitted" or "pending review" => "Pending Review",
+        "submitted" or "pending review" => "Submitted for Verification",
+        "under review" => "Under Review",
         "approved" or "verified" => "Approved",
-        "resubmission" or "resubmission required" or "resubmit" => "Resubmission Required",
+        "resubmission" or "resubmission required" or "resubmit" or "correction required" => "Correction Required",
         "rejected" => "Rejected",
         _ => "Not Submitted",
     };
@@ -580,7 +581,7 @@ public class AdminSalesChannelPartnersService : IAdminSalesChannelPartnersServic
     {
         "Approved" => "ok",
         "Rejected" => "danger",
-        "Pending Review" or "Resubmission Required" => "warn",
+        "Submitted for Verification" or "Under Review" or "Correction Required" => "warn",
         _ => "neutral",
     };
 

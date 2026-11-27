@@ -6,12 +6,8 @@ import { useProfileEdit } from '@/features/website/profileEditContext'
 import { EditSaveBar, HoursField, InlineText, MiniIcon } from '@/features/website/profileEditorUi'
 import {
   SAMPLE_WEBSITE,
-  emailError,
-  formatMobile,
   gstError,
   gstText,
-  mobileDigits,
-  mobileError,
 } from '@/features/website/profileFieldRules'
 
 type PublicCardViewer = {
@@ -816,8 +812,8 @@ export function PublicCardPage({ demo = false, forcedSlug }: { demo?: boolean; f
               {
                 id: 'mw-contact',
                 label: 'Contact',
-                present: Boolean(email || phone || location || direction),
-                onMissing: () => setOpenSection('contact'),
+                present: Boolean(email || phone || whatsapp || location || direction),
+                onMissing: () => edit.openDialog({ kind: 'contact' }),
               },
               {
                 id: 'mw-appointment',
@@ -958,103 +954,40 @@ export function PublicCardPage({ demo = false, forcedSlug }: { demo?: boolean; f
           </section>
         ) : null}
 
-        {(openSection === 'contact' || email || phone || location || direction) && (
+        {(email || phone || whatsapp || location || direction) && (
           <section id="mw-contact" className="mw-action-grid mw-section-padding" style={edit ? { position: 'relative', scrollMarginTop: BANNER_OFFSET } : undefined}>
-            <EditSaveBar
-              enabled={Boolean(edit)}
-              editing={openSection === 'contact'}
-              editLabel="Edit contact"
-              onEdit={() => setOpenSection((current) => (current === 'contact' ? null : 'contact'))}
-            >
+            {edit ? (
+              <span style={{ position: 'absolute', top: 12, right: 12, zIndex: 5 }}>
+                <MiniIcon label="Edit contact" icon="fa-pen" onClick={() => edit.openDialog({ kind: 'contact' })} />
+              </span>
+            ) : null}
             <h2 className="mw-section-title">Contact</h2>
             <div className="grid grid-cols-2 gap-4 max-w-4xl mx-auto">
-              {(edit && openSection === 'contact') || email ? (
+              {email ? (
                 <div className="mw-card p-4 flex flex-col gap-2">
                   <span className="mw-contact-icon inline-flex w-10 h-10 items-center justify-center rounded-theme text-primary">
                     <i className="fas fa-envelope text-xl" />
                   </span>
                   <h3 className="text-xs uppercase tracking-wider text-textmain mt-2">Email Address</h3>
-                  {edit && openSection === 'contact' ? (
-                    <InlineText
-                      draftId="contact-email"
-                      value={edit.company.email}
-                      placeholder="Enter your email (optional)"
-                      className="text-heading font-medium text-sm"
-                      validate={emailError}
-                      onSave={(value) => edit.patchCompany({ email: value.trim() })}
-                    />
-                  ) : (
-                    <p className="text-heading font-medium text-sm truncate">{email}</p>
-                  )}
+                  <p className="text-heading font-medium text-sm truncate">{email}</p>
                 </div>
               ) : null}
-              {(edit && openSection === 'contact') || phone ? (
+              {phone ? (
                 <div className="mw-card p-4 flex flex-col gap-2">
                   <span className="mw-contact-icon inline-flex w-10 h-10 items-center justify-center rounded-theme text-primary">
                     <i className="fas fa-phone-alt text-xl" />
                   </span>
                   <h3 className="text-xs uppercase tracking-wider text-textmain mt-2">Phone Number</h3>
-                  {edit && openSection === 'contact' ? (
-                    <InlineText
-                      draftId="contact-phone"
-                      value={formatMobile(edit.company.contact)}
-                      placeholder="10-digit mobile number"
-                      className="text-heading font-medium text-sm"
-                      normalize={formatMobile}
-                      validate={mobileError}
-                      onSave={(value) => edit.patchCompany({ contact: mobileDigits(value) })}
-                    />
-                  ) : (
-                    <p className="text-heading font-medium text-sm">{phone}</p>
-                  )}
+                  <p className="text-heading font-medium text-sm">{phone}</p>
                 </div>
               ) : null}
-              {edit && openSection === 'contact' ? (
-                <div className="mw-card p-4 flex flex-col gap-2">
-                  <span className="mw-contact-icon inline-flex w-10 h-10 items-center justify-center rounded-theme text-primary">
-                    <i className="fab fa-whatsapp text-xl" />
-                  </span>
-                  <h3 className="text-xs uppercase tracking-wider text-textmain mt-2">WhatsApp</h3>
-                  <InlineText
-                    draftId="contact-whatsapp"
-                    value={formatMobile(edit.company.whatsapp)}
-                    placeholder="10-digit mobile number"
-                    className="text-heading font-medium text-sm"
-                    normalize={formatMobile}
-                    validate={mobileError}
-                    onSave={(value) => edit.patchCompany({ whatsapp: mobileDigits(value) })}
-                  />
-                </div>
-              ) : null}
-              {edit && openSection === 'contact' ? (
-                <div className="mw-card p-4 flex flex-col gap-2">
-                  <span className="mw-contact-icon inline-flex w-10 h-10 items-center justify-center rounded-theme text-primary">
-                    <i className="fas fa-phone text-xl" />
-                  </span>
-                  <h3 className="text-xs uppercase tracking-wider text-textmain mt-2">Alternate Number</h3>
-                  <InlineText
-                    draftId="contact-alternate"
-                    value={formatMobile(edit.company.contact2)}
-                    placeholder="10-digit mobile number"
-                    className="text-heading font-medium text-sm"
-                    normalize={formatMobile}
-                    validate={mobileError}
-                    onSave={(value) => edit.patchCompany({ contact2: mobileDigits(value) })}
-                  />
-                </div>
-              ) : null}
-              {(edit && openSection === 'contact') || location ? (
+              {location ? (
                 <div className="mw-card p-4 flex flex-col gap-2">
                   <span className="mw-contact-icon inline-flex w-10 h-10 items-center justify-center rounded-theme text-primary">
                     <i className="fas fa-map-marker-alt text-xl" />
                   </span>
                   <h3 className="text-xs uppercase tracking-wider text-textmain mt-2">Location</h3>
-                  <p className="text-heading font-medium text-sm">{location || 'Add address'}</p>
-                  {edit && openSection === 'contact' ? (
-                    <button type="button" style={sectionActionStyle} onClick={() => edit.openDialog({ kind: 'address' })}>
-                      Edit address
-                    </button>
-                  ) : null}
+                  <p className="text-heading font-medium text-sm">{location}</p>
                 </div>
               ) : null}
               {direction ? (
@@ -1074,7 +1007,6 @@ export function PublicCardPage({ demo = false, forcedSlug }: { demo?: boolean; f
                 </div>
               ) : null}
             </div>
-            </EditSaveBar>
           </section>
         )}
 

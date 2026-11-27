@@ -91,7 +91,7 @@ export function DashboardPage() {
           />
           <QueueCard
             to="/sb-user-details"
-            label="Documents in Pending Review"
+            label="Documents submitted for verification"
             value={String(data.queue.documentsPending)}
             hot={data.queue.documentsPending > 0}
           />

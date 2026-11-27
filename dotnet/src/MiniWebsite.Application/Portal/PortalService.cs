@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using MiniWebsite.Application.Admin.EmailTemplates;
@@ -24,6 +25,16 @@ public class PortalService : IPortalService
     {
         "image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp",
     };
+
+    private const string PartnerAgreementVersion = "SB-PA-2026.1";
+    private const string PartnerAgreementEffectiveDate = "26 November 2026";
+    private const string VerificationSubmittedMessage =
+        "Your verification details have been submitted successfully! Our team will review the submitted information and update your verification status accordingly.";
+
+    private static readonly Regex PanPattern = new("^[A-Z]{5}[0-9]{4}[A-Z]$", RegexOptions.Compiled);
+    private static readonly Regex IfscPattern = new("^[A-Z]{4}0[A-Z0-9]{6}$", RegexOptions.Compiled);
+    private static readonly Regex PinPattern = new("^[1-9][0-9]{5}$", RegexOptions.Compiled);
+    private static readonly Regex GstinPattern = new("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$", RegexOptions.Compiled);
 
     private readonly IApplicationDbContext _db;
     private readonly IAdminKitManagementService _kits;
@@ -536,11 +547,23 @@ public class PortalService : IPortalService
 
         var profile = await _db.Users.AsNoTracking()
             .Where(u => u.Id == me.Data.UserId)
-            .Select(u => new { u.Address.Gst })
+            .Select(u => new
+            {
+                u.Address.Gst,
+                u.Address.AddressLine,
+                u.Address.Address2,
+                u.Address.District,
+                u.Address.City,
+                u.Address.State,
+                u.Address.Country,
+                u.Address.Pincode,
+            })
             .FirstOrDefaultAsync(ct);
         var bank = await _db.UserBankDetails.AsNoTracking()
             .FirstOrDefaultAsync(b => b.UserId == me.Data.UserId, ct);
         var gstNumber = profile?.Gst?.Trim();
+        string? panNumber = null, panName = null, acceptedAt = null;
+        DateTime? rowSubmittedAt = null, rowReviewedAt = null;
 
         try
         {
@@ -562,9 +585,12 @@ public class PortalService : IPortalService
                 remarks = row.AdminRemarks;
                 reviewedAt = FormatDateTime(row.ReviewedAt);
                 reviewedBy = row.ReviewedBy;
-                isLocked = string.Equals(status, "approved", StringComparison.OrdinalIgnoreCase)
-                           || string.Equals(status, "verified", StringComparison.OrdinalIgnoreCase)
-                           || string.Equals(status, "submitted", StringComparison.OrdinalIgnoreCase);
+                panNumber = row.PanNumber;
+                panName = row.PanFullName;
+                acceptedAt = FormatDateTime(row.AcceptedAt);
+                rowSubmittedAt = row.SubmittedAt;
+                rowReviewedAt = row.ReviewedAt;
+                isLocked = VerificationLocked(status);
             }
         }
         catch
@@ -574,16 +600,33 @@ public class PortalService : IPortalService
 
         message = status.ToLowerInvariant() switch
         {
-            "approved" or "verified" => "Congratulations! Your documents have been approved successfully.",
-            "rejected" => "Your documents have been rejected. Please upload new documents.",
-            "submitted" => "Thanks for sharing the Documents. Our team will verify it and confirm within 48 hrs.",
-            "pending" => "Submit PAN, Aadhaar, GST details, agreement, bank and UPI details, and electronic acceptance.",
-            _ => "Please submit your KYC documents."
+            "approved" or "verified" => "Congratulations! Your verification has been approved successfully.",
+            "rejected" => "Your verification was not approved. Please review the remarks and submit the corrected details.",
+            "resubmission" or "resubmission required" or "correction required" or "resubmit" =>
+                "Your submitted information requires correction. Please review the remarks provided by the ShareBizz verification team and resubmit the required details.",
+            "under review" => "Your verification is under review. Our team will update your status once the review is complete.",
+            "submitted" or "pending review" =>
+                "Your verification details have been submitted successfully! Our team will review the submitted information and update your verification status accordingly.",
+            _ => "Complete your verification details to activate your account for all eligible features, including payouts, commissions and partner benefits.",
         };
 
         var canSubmit = agreementPaid && !isLocked
             && !string.Equals(status, "approved", StringComparison.OrdinalIgnoreCase)
             && !string.Equals(status, "verified", StringComparison.OrdinalIgnoreCase);
+        var agreement = PartnerAgreementFor(me.Data.RolePrefix);
+        var accountNumber = bank?.AccountNumber;
+        if (isLocked && !string.IsNullOrWhiteSpace(accountNumber))
+            accountNumber = MaskAccount(accountNumber);
+        var historyEvents = await _db.VerificationReviewEvents.AsNoTracking()
+            .Where(e => e.UserId == me.Data.UserId)
+            .ToListAsync(ct);
+        var history = VerificationHistory.Build(
+            historyEvents,
+            rowSubmittedAt,
+            rowReviewedAt,
+            status,
+            remarks,
+            reviewedBy);
 
         return ApiResult<VerificationStatusDto>.Ok(new VerificationStatusDto(
             status,
@@ -602,11 +645,26 @@ public class PortalService : IPortalService
             gstNumber,
             bank?.BankName,
             bank?.AccountHolderName,
-            bank?.AccountNumber,
+            accountNumber,
             bank?.IfscCode,
             bank?.UpiId,
             bank?.UpiName,
-            accepted));
+            accepted,
+            panNumber,
+            panName,
+            profile?.AddressLine,
+            profile?.Address2,
+            profile?.District,
+            profile?.City,
+            profile?.State,
+            string.IsNullOrWhiteSpace(profile?.Country) ? "India" : profile!.Country,
+            profile?.Pincode,
+            agreement.Title,
+            agreement.ContentType,
+            PartnerAgreementVersion,
+            PartnerAgreementEffectiveDate,
+            acceptedAt,
+            history));
     }
 
     public async Task<ApiResult<VerificationStatusDto>> SubmitVerificationAsync(
@@ -624,30 +682,44 @@ public class PortalService : IPortalService
         if (current.Data.IsLocked)
             return ApiResult<VerificationStatusDto>.Fail("Documents are locked and cannot be changed.");
 
-        if (!_storage.IsEnabled)
-            return ApiResult<VerificationStatusDto>.Fail("Cloudflare storage is not configured.");
+        var formError = ValidateVerificationForm(request);
+        if (formError != null)
+            return ApiResult<VerificationStatusDto>.Fail(formError);
 
+        var panNumber = request.PanNumber!.Trim().ToUpperInvariant();
+        var panName = request.PanFullName!.Trim();
         var gstNumber = (request.GstNumber ?? "").Trim().ToUpperInvariant();
-        var hasGst = request.HasGst || gstNumber.Length > 0;
-        if (hasGst && (gstNumber.Length != 15 || gstNumber.Any(c => !char.IsLetterOrDigit(c))))
-            return ApiResult<VerificationStatusDto>.Fail("Enter a valid 15-character GSTIN.");
-        if (!hasGst) gstNumber = "";
-        if (string.IsNullOrWhiteSpace(request.BankName) || string.IsNullOrWhiteSpace(request.AccountHolder)
-            || string.IsNullOrWhiteSpace(request.AccountNumber) || string.IsNullOrWhiteSpace(request.IfscCode)
-            || string.IsNullOrWhiteSpace(request.UpiId) || string.IsNullOrWhiteSpace(request.UpiName))
-            return ApiResult<VerificationStatusDto>.Fail("Bank name, account holder, account number, IFSC, UPI ID, and UPI name are required.");
-        if (!request.AccountNumber.Trim().All(char.IsDigit))
-            return ApiResult<VerificationStatusDto>.Fail("Account number should contain only numbers.");
-        if (request.IfscCode.Trim().Length != 11)
-            return ApiResult<VerificationStatusDto>.Fail("IFSC code should be exactly 11 characters.");
-        if (!request.UpiId.Contains('@'))
-            return ApiResult<VerificationStatusDto>.Fail("Please enter a valid UPI ID (e.g., user@paytm).");
-        if (!request.ElectronicAcceptance)
-            return ApiResult<VerificationStatusDto>.Fail("Electronic acceptance is required.");
+        var hasGst = gstNumber.Length > 0;
+        var accountNumber = request.AccountNumber!.Trim();
+        var confirmAccount = (request.ConfirmAccountNumber ?? "").Trim();
+        if (!string.Equals(accountNumber, confirmAccount, StringComparison.Ordinal))
+            return ApiResult<VerificationStatusDto>.Fail("Confirm Account Number must match the Account Number.");
 
         var user = await FindUserAsync(email, ct);
         if (user == null)
-            return ApiResult<VerificationStatusDto>.Fail("Unable to save documents: no account found for this email.");
+            return ApiResult<VerificationStatusDto>.Fail("Unable to save verification: no account found for this email.");
+
+        var existingBank = await _db.UserBankDetails.AsNoTracking()
+            .FirstOrDefaultAsync(b => b.UserId == user.Id, ct);
+        if (accountNumber.Contains('X'))
+        {
+            var storedAccount = existingBank?.AccountNumber?.Trim() ?? "";
+            if (storedAccount.Length == 0 || !string.Equals(MaskAccount(storedAccount), accountNumber, StringComparison.Ordinal))
+                return ApiResult<VerificationStatusDto>.Fail("Enter the account number again.");
+            accountNumber = storedAccount;
+        }
+        else if (!accountNumber.All(char.IsDigit) || accountNumber.Length is < 9 or > 18)
+        {
+            return ApiResult<VerificationStatusDto>.Fail("Account number should be 9 to 18 digits.");
+        }
+
+        var hasUpload = !string.IsNullOrWhiteSpace(request.PanCardBase64)
+            || !string.IsNullOrWhiteSpace(request.AadhaarFrontBase64)
+            || !string.IsNullOrWhiteSpace(request.AadhaarBackBase64)
+            || !string.IsNullOrWhiteSpace(request.GstCertificateBase64)
+            || !string.IsNullOrWhiteSpace(request.AgreementBase64);
+        if (hasUpload && !_storage.IsEnabled)
+            return ApiResult<VerificationStatusDto>.Fail("Cloudflare storage is not configured.");
 
         VerificationSave? panFile = null, frontFile = null, backFile = null, gstFile = null, agreementFile = null;
         try
@@ -665,32 +737,30 @@ public class PortalService : IPortalService
             return ApiResult<VerificationStatusDto>.Fail(ex.Message);
         }
 
-        // Keep the stored file key when a slot was not re-uploaded.
         var storedDocs = await LoadStoredVerificationDocsAsync(email, ct);
-        var finalPan = panFile?.Stored ?? storedDocs.Pan;
-        var finalFront = frontFile?.Stored ?? storedDocs.Front;
-        var finalBack = backFile?.Stored ?? storedDocs.Back;
-        var finalGst = gstFile?.Stored ?? storedDocs.Gst;
-        var finalAgreement = agreementFile?.Stored ?? storedDocs.Agreement;
-
-        if (string.IsNullOrWhiteSpace(finalPan) || string.IsNullOrWhiteSpace(finalFront) || string.IsNullOrWhiteSpace(finalBack)
-            || string.IsNullOrWhiteSpace(finalAgreement)
-            || (hasGst && string.IsNullOrWhiteSpace(finalGst)))
-            return ApiResult<VerificationStatusDto>.Fail(
-                hasGst
-                    ? "PAN, Aadhaar (front and back), GST certificate, and agreement are mandatory."
-                    : "PAN, Aadhaar (front and back), and agreement are mandatory.");
+        var finalPan = panFile?.Stored ?? storedDocs.Pan ?? "";
+        var finalFront = frontFile?.Stored ?? storedDocs.Front ?? "";
+        var finalBack = backFile?.Stored ?? storedDocs.Back ?? "";
+        var finalGstDoc = gstFile?.Stored ?? storedDocs.Gst ?? "";
+        var finalAgreement = agreementFile?.Stored ?? storedDocs.Agreement ?? "";
 
         try
         {
+            user.Address.AddressLine = request.AddressLine!.Trim();
+            user.Address.Address2 = request.Area!.Trim();
+            user.Address.District = request.District!.Trim();
+            user.Address.City = request.City!.Trim();
+            user.Address.State = request.State!.Trim();
+            user.Address.Country = string.IsNullOrWhiteSpace(request.Country) ? "India" : request.Country.Trim();
+            user.Address.Pincode = request.Pincode!.Trim();
             user.Address.Gst = gstNumber;
             user.UpdatedAt = AppClock.Now;
-            await SaveVerificationBankAsync(user.Id, request, ct);
+            await SaveVerificationBankAsync(user.Id, request, accountNumber, ct);
 
             var entity = await _db.FranchiseVerifications
                 .FirstOrDefaultAsync(v => v.UserId == user.Id, ct);
             var now = AppClock.Now;
-            var docPath = EncodeVerificationDocs(finalPan!, finalFront!, finalBack!, finalGst ?? "", finalAgreement!, true);
+            var docPath = EncodeVerificationDocs(finalPan, finalFront, finalBack, finalGstDoc, finalAgreement, true);
             OnboardingAccess.MarkDocumentsSubmitted(user, now);
             foreach (var uploaded in new[] { panFile, frontFile, backFile, gstFile, agreementFile })
             {
@@ -702,8 +772,15 @@ public class PortalService : IPortalService
             {
                 entity.DocumentPath = docPath;
                 entity.Status = "submitted";
+                entity.PanNumber = panNumber;
+                entity.PanFullName = panName;
+                entity.AgreementVersion = PartnerAgreementVersion;
+                entity.AcceptedAt = now;
                 entity.SubmittedAt = now;
                 entity.UpdatedAt = now;
+                entity.AdminRemarks = null;
+                entity.ReviewedAt = null;
+                entity.ReviewedBy = null;
             }
             else
             {
@@ -712,6 +789,10 @@ public class PortalService : IPortalService
                     UserId = user.Id,
                     DocumentPath = docPath,
                     Status = "submitted",
+                    PanNumber = panNumber,
+                    PanFullName = panName,
+                    AgreementVersion = PartnerAgreementVersion,
+                    AcceptedAt = now,
                     SubmittedAt = now,
                     CreatedAt = now,
                     UpdatedAt = now,
@@ -719,21 +800,31 @@ public class PortalService : IPortalService
                 _db.FranchiseVerifications.Add(entity);
             }
 
+            _db.VerificationReviewEvents.Add(new Domain.Entities.VerificationReviewEvent
+            {
+                UserId = user.Id,
+                Kind = "submitted",
+                ActorEmail = user.Email,
+                ActorName = user.FullName,
+                CreatedAt = now,
+            });
+
             await _db.SaveChangesAsync(ct);
             await NotifyDocumentsReceivedAsync(user, entity, now, hasGst, ct);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return ApiResult<VerificationStatusDto>.Fail("Unable to save documents: " + ex.Message);
+            return ApiResult<VerificationStatusDto>.Fail(
+                "Something went wrong while submitting your verification details. Please check your information and try again.");
         }
 
         var refreshed = await GetVerificationAsync(email, ct);
         if (!refreshed.Success || refreshed.Data == null)
             return ApiResult<VerificationStatusDto>.Ok(
-                current.Data with { Status = "submitted", Message = "Documents submitted successfully.", CanSubmit = false, IsLocked = true },
-                "Documents submitted successfully.");
+                current.Data with { Status = "submitted", Message = VerificationSubmittedMessage, CanSubmit = false, IsLocked = true },
+                VerificationSubmittedMessage);
 
-        return ApiResult<VerificationStatusDto>.Ok(refreshed.Data, "Documents submitted successfully.");
+        return ApiResult<VerificationStatusDto>.Ok(refreshed.Data, VerificationSubmittedMessage);
     }
 
     private async Task<VerificationDocs> LoadStoredVerificationDocsAsync(string email, CancellationToken ct)
@@ -1725,34 +1816,117 @@ public class PortalService : IPortalService
         && !string.IsNullOrWhiteSpace(bank.UpiId)
         && !string.IsNullOrWhiteSpace(bank.UpiName);
 
-    private async Task SaveVerificationBankAsync(int userId, SubmitVerificationRequest request, CancellationToken ct)
+    private async Task SaveVerificationBankAsync(
+        int userId, SubmitVerificationRequest request, string accountNumber, CancellationToken ct)
     {
         var entity = await _db.UserBankDetails.FirstOrDefaultAsync(b => b.UserId == userId, ct);
         var now = AppClock.Now;
+        var holder = request.AccountHolder!.Trim();
+        var ifsc = request.IfscCode!.Trim().ToUpperInvariant();
+        var upi = (request.UpiId ?? "").Trim();
+        var bankName = string.IsNullOrWhiteSpace(request.BankName) ? entity?.BankName ?? "" : request.BankName.Trim();
+        var upiName = string.IsNullOrWhiteSpace(request.UpiName) ? entity?.UpiName ?? "" : request.UpiName.Trim();
         if (entity == null)
         {
             _db.UserBankDetails.Add(new Domain.Entities.UserBankDetails
             {
                 UserId = userId,
-                BankName = request.BankName!.Trim(),
-                AccountHolderName = request.AccountHolder!.Trim(),
-                AccountNumber = request.AccountNumber!.Trim(),
-                IfscCode = request.IfscCode!.Trim().ToUpperInvariant(),
-                UpiId = request.UpiId!.Trim(),
-                UpiName = request.UpiName!.Trim(),
+                BankName = bankName,
+                AccountHolderName = holder,
+                AccountNumber = accountNumber,
+                IfscCode = ifsc,
+                UpiId = upi,
+                UpiName = upiName,
                 CreatedAt = now,
                 UpdatedAt = now,
             });
             return;
         }
 
-        entity.BankName = request.BankName!.Trim();
-        entity.AccountHolderName = request.AccountHolder!.Trim();
-        entity.AccountNumber = request.AccountNumber!.Trim();
-        entity.IfscCode = request.IfscCode!.Trim().ToUpperInvariant();
-        entity.UpiId = request.UpiId!.Trim();
-        entity.UpiName = request.UpiName!.Trim();
+        entity.BankName = bankName;
+        entity.AccountHolderName = holder;
+        entity.AccountNumber = accountNumber;
+        entity.IfscCode = ifsc;
+        entity.UpiId = upi;
+        entity.UpiName = upiName;
         entity.UpdatedAt = now;
+    }
+
+    private static bool VerificationLocked(string status)
+    {
+        var key = status.Trim().ToLowerInvariant();
+        return key is "submitted" or "pending review" or "under review" or "approved" or "verified";
+    }
+
+    private static string MaskAccount(string value)
+    {
+        var digits = value.Trim();
+        if (digits.Length <= 4) return digits;
+        return new string('X', digits.Length - 4) + digits[^4..];
+    }
+
+    private static (string ContentType, string Title) PartnerAgreementFor(string? prefix) =>
+        (prefix ?? "").Trim().ToUpperInvariant() switch
+        {
+            RolePrefixes.FranchisePartner => ("franchisee_agreement", "ShareBizz Franchise Partner Agreement"),
+            RolePrefixes.DigitalMarketingPartner => ("franchisee_agreement", "ShareBizz Digital Marketing Partner Agreement"),
+            RolePrefixes.PrintShopPartner => ("franchisee_agreement", "ShareBizz Print Shop Partner Agreement"),
+            RolePrefixes.SocialMediaPartner => ("franchisee_agreement", "ShareBizz Social Media Partner Agreement"),
+            RolePrefixes.FieldSalesPartner => ("franchisee_agreement", "ShareBizz Field Sales Partner Agreement"),
+            RolePrefixes.FieldSalesTeam => ("franchisee_agreement", "ShareBizz Field Sales Partner Agreement"),
+            _ => ("franchisee_agreement", "ShareBizz Partner Agreement"),
+        };
+
+    private static string? ValidateVerificationForm(SubmitVerificationRequest request)
+    {
+        var pan = (request.PanNumber ?? "").Trim().ToUpperInvariant();
+        if (!PanPattern.IsMatch(pan))
+            return "Enter a valid 10-character PAN (e.g. ABCDE1234F).";
+
+        var panName = (request.PanFullName ?? "").Trim();
+        if (panName.Length < 2 || panName.Length > 150 || !panName.Any(char.IsLetter))
+            return "Enter your full name as per PAN.";
+
+        if (string.IsNullOrWhiteSpace(request.AddressLine))
+            return "Address is required.";
+        if (request.AddressLine.Trim().Length > 500)
+            return "Address is too long.";
+        if (string.IsNullOrWhiteSpace(request.Area))
+            return "Area / Locality is required.";
+        if (request.Area.Trim().Length > 500)
+            return "Area / Locality is too long.";
+        if (string.IsNullOrWhiteSpace(request.District) || request.District.Trim().Length > 100)
+            return "District is required.";
+        if (string.IsNullOrWhiteSpace(request.City) || request.City.Trim().Length > 100)
+            return "City is required.";
+        if (string.IsNullOrWhiteSpace(request.State) || request.State.Trim().Length > 100)
+            return "State is required.";
+        var country = string.IsNullOrWhiteSpace(request.Country) ? "India" : request.Country.Trim();
+        if (country.Length > 100)
+            return "Country is required.";
+        if (!PinPattern.IsMatch((request.Pincode ?? "").Trim()))
+            return "Enter a valid 6-digit PIN code.";
+
+        if (string.IsNullOrWhiteSpace(request.AccountHolder) || !request.AccountHolder.Any(char.IsLetter))
+            return "Account holder name is required.";
+        if (string.IsNullOrWhiteSpace(request.AccountNumber))
+            return "Account number is required.";
+        if (string.IsNullOrWhiteSpace(request.ConfirmAccountNumber))
+            return "Re-enter the account number.";
+        if (!IfscPattern.IsMatch((request.IfscCode ?? "").Trim().ToUpperInvariant()))
+            return "Enter a valid IFSC code (e.g. SBIN0001234).";
+
+        var upi = (request.UpiId ?? "").Trim();
+        if (upi.Length > 0 && (upi.Length > 100 || upi.Contains(' ') || !upi.Contains('@') || upi.StartsWith('@') || upi.EndsWith('@')))
+            return "Enter a valid UPI ID (e.g. yourname@upi).";
+
+        var gst = (request.GstNumber ?? "").Trim().ToUpperInvariant();
+        if (gst.Length > 0 && !GstinPattern.IsMatch(gst))
+            return "Enter a valid 15-character GSTIN (e.g. 27ABCDE1234F1Z5).";
+
+        if (!request.ElectronicAcceptance)
+            return "Electronic acceptance is required.";
+        return null;
     }
 
     private async Task TryNotifyReferralUnlockAsync(User user, CancellationToken ct)
@@ -1788,7 +1962,7 @@ public class PortalService : IPortalService
             ["document_list"] = list,
             ["submission_date"] = EmailLibraryMessages.Date(submittedAt),
             ["reference_id"] = row.Id.ToString(CultureInfo.InvariantCulture),
-            ["verification_status"] = "Pending Review",
+            ["verification_status"] = "Submitted for Verification",
             ["dashboard_link"] = _mail.Page("verification"),
         }, ct: ct);
     }

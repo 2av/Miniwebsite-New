@@ -581,7 +581,7 @@ export function EditorDialog({
 }) {
   const skipBackdropClose = useRef(false)
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape' && !busy) onClose()
     }
     const previousOverflow = document.body.style.overflow

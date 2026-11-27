@@ -83,6 +83,10 @@ public class FranchiseVerification
     public int UserId { get; set; }
     public User User { get; set; } = null!;
     public string Status { get; set; } = "pending";
+    public string? PanNumber { get; set; }
+    public string? PanFullName { get; set; }
+    public string? AgreementVersion { get; set; }
+    public DateTime? AcceptedAt { get; set; }
     public string? AdminRemarks { get; set; }
     public DateTime? SubmittedAt { get; set; }
     public DateTime? ReviewedAt { get; set; }

@@ -134,7 +134,30 @@ public record VerificationStatusDto(
     string? IfscCode = null,
     string? UpiId = null,
     string? UpiName = null,
-    bool ElectronicAcceptance = false);
+    bool ElectronicAcceptance = false,
+    string? PanNumber = null,
+    string? PanFullName = null,
+    string? AddressLine = null,
+    string? Area = null,
+    string? District = null,
+    string? City = null,
+    string? State = null,
+    string? Country = null,
+    string? Pincode = null,
+    string? AgreementTitle = null,
+    string? AgreementContentType = null,
+    string? AgreementVersion = null,
+    string? AgreementEffectiveDate = null,
+    string? AcceptedAtDisplay = null,
+    IReadOnlyList<VerificationHistoryItemDto>? History = null);
+
+public record VerificationHistoryItemDto(
+    string Kind,
+    string Label,
+    string? Comment,
+    string? Actor,
+    string AtDisplay,
+    bool FromAdmin);
 
 public record SubmitVerificationRequest(
     string Email,
@@ -151,7 +174,17 @@ public record SubmitVerificationRequest(
     string? UpiId = null,
     string? UpiName = null,
     bool ElectronicAcceptance = false,
-    bool HasGst = false);
+    bool HasGst = false,
+    string? PanNumber = null,
+    string? PanFullName = null,
+    string? AddressLine = null,
+    string? Area = null,
+    string? District = null,
+    string? City = null,
+    string? State = null,
+    string? Country = null,
+    string? Pincode = null,
+    string? ConfirmAccountNumber = null);
 
 public record IdCardProfileDto(
     string Name,
