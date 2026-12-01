@@ -24,6 +24,8 @@ public class ReferralEarning
     public Invoice? Invoice { get; set; }
     /// <summary>One of <see cref="Common.PayoutAcceptanceStatus"/>. Null until a payout invoice exists.</summary>
     public string? PayoutAcceptance { get; set; }
+    /// <summary>When a missed approval moves this earning, the next payout window key (<c>yyyyMMdd-yyyyMMdd</c>).</summary>
+    public string? DeferredPayoutKey { get; set; }
     public int? PayoutInvoiceId { get; set; }
     public Invoice? PayoutInvoice { get; set; }
     public ICollection<ReferralPayment> Payments { get; set; } = new List<ReferralPayment>();

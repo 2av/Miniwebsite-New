@@ -47,7 +47,9 @@ public record ManageReferralRowDto(
     string TotalPayableDisplay,
     string PartnerInvoiceApproval,
     string PartnerInvoiceApprovalTone,
-    int? PartnerInvoiceId);
+    int? PartnerInvoiceId,
+    string PayoutPeriod,
+    bool CanApprovePayout);
 
 public record UpdateReferralCommentRequest(string? Comment);
 

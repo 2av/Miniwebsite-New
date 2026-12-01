@@ -39,6 +39,36 @@ export function updateReferralComment(referralId: number, comment: string) {
   return apiSend('patch', `${BASE}/${referralId}/comment`, { comment })
 }
 
+export type GenerateInvoiceLine = {
+  referralId: number
+  partnerEmail: string
+  period: string
+  userCount: number
+  commission: number
+  gst: number
+  tds: number
+  payable: number
+}
+
+export type GenerateInvoicePreview = {
+  invoiceCount: number
+  partnerCount: number
+  userCount: number
+  totalCommission: number
+  totalPayable: number
+  dateRanges: string[]
+  lines: GenerateInvoiceLine[]
+  emptyReason?: string | null
+}
+
+export function fetchGenerateInvoicePreview() {
+  return apiGet<GenerateInvoicePreview>(`${BASE}/generate-invoices/preview`)
+}
+
+export function generateReferralInvoices(referralIds: number[]) {
+  return apiSend('post', `${BASE}/generate-invoices`, { referralIds })
+}
+
 export function fetchReferralBankDetails(userEmail: string) {
   return apiGet<ManageReferralBankDetails>(`${BASE}/bank-details`, { userEmail })
 }

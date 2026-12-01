@@ -52,6 +52,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { TableSkeletonRows } from '@/components/ui/table-skeleton'
 
 const FIXED = 'Fixed'
 
@@ -367,13 +368,7 @@ export function PlanCommissionsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {listQuery.isLoading && (
-                  <TableRow>
-                    <TableCell colSpan={GRID_HEADERS.length} className="py-10 text-center text-muted-foreground">
-                      Loading…
-                    </TableCell>
-                  </TableRow>
-                )}
+                {listQuery.isLoading && <TableSkeletonRows columns={GRID_HEADERS.length} />}
                 {!listQuery.isLoading && items.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={GRID_HEADERS.length} className="py-10 text-center text-muted-foreground">

@@ -26,6 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { TableSkeletonRows } from '@/components/ui/table-skeleton'
 
 type PaymentFilter = 'all' | 'paid' | 'unpaid' | 'trial'
 type Filters = {
@@ -195,13 +196,7 @@ export function ManageCardsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-              {listQuery.isLoading && (
-                <TableRow>
-                  <TableCell colSpan={COLUMNS.length} className="px-4 py-10 text-center text-muted-foreground">
-                    Loading profiles…
-                  </TableCell>
-                </TableRow>
-              )}
+              {listQuery.isLoading && <TableSkeletonRows columns={COLUMNS.length} />}
               {listQuery.isError && (
                 <TableRow>
                   <TableCell colSpan={COLUMNS.length} className="px-4 py-10 text-center text-destructive">

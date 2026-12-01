@@ -171,9 +171,16 @@ public class Invoice
     public decimal SgstAmount { get; set; }
     public decimal TotalAmount { get; set; }
     public string PaymentType { get; set; } = "Regular";
+    /// <summary>One of <see cref="Common.PayoutWorkflowStatus"/>. Set only on a referral payout invoice.</summary>
+    public string? PayoutStatus { get; set; }
     public string ReferenceNumber { get; set; } = "";
     public string? PlanName { get; set; }
     public string? PlanValidity { get; set; }
+    /// <summary>
+    /// Frozen referral-commission tax invoice, including earlier drafts.
+    /// Null on a sale invoice. An issued snapshot is not edited; partner approval only stamps it.
+    /// </summary>
+    public string? CommissionSnapshot { get; set; }
     public DateTime? CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 }

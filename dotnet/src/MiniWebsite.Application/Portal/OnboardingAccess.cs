@@ -9,7 +9,7 @@ namespace MiniWebsite.Application.Portal;
 /// </summary>
 public static class OnboardingAccess
 {
-    public const int SbReferralLockDays = 45;
+    public const int SbReferralLockDays = 0;
 
     public static bool IsStageGated(string? prefix)
     {
@@ -56,6 +56,7 @@ public static class OnboardingAccess
             {
                 open.Add(PortalMenu.Referral);
                 open.Add(PortalMenu.Verification);
+                open.Add(PortalMenu.TaxInvoice);
             }
 
             return open.Where(catalog.Contains).ToList();

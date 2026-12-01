@@ -31,6 +31,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { TableSkeleton, TableSkeletonRows } from '@/components/ui/table-skeleton'
 import { badgeVariantFromTone } from '@/shared/lib/badgeTone'
 import { openInvoiceById } from '@/shared/lib/invoiceDownload'
 import { FiltersButton, FiltersDrawer } from '@/shared/ui/FiltersDrawer'
@@ -242,13 +243,7 @@ export function ManageUsersPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-              {listQuery.isLoading && (
-                <TableRow>
-                  <TableCell colSpan={COLUMNS.length} className="px-4 py-10 text-center text-muted-foreground">
-                    Loading users…
-                  </TableCell>
-                </TableRow>
-              )}
+              {listQuery.isLoading && <TableSkeletonRows columns={COLUMNS.length} />}
               {listQuery.isError && (
                 <TableRow>
                   <TableCell colSpan={COLUMNS.length} className="px-4 py-10 text-center text-destructive">
@@ -311,7 +306,7 @@ export function ManageUsersPage() {
             <DialogTitle>Dashboard — {dashboardEmail ?? ''}</DialogTitle>
             <DialogDescription>ShareBizz details for this customer.</DialogDescription>
           </DialogHeader>
-          {dashboardQuery.isLoading && <p className="text-muted-foreground">Loading…</p>}
+          {dashboardQuery.isLoading && <TableSkeleton columns={6} rows={4} />}
           {dashboardQuery.isError && <p className="text-destructive">{(dashboardQuery.error as Error).message}</p>}
           {dashboardQuery.data && (
             <div className="overflow-x-auto">
@@ -355,7 +350,7 @@ export function ManageUsersPage() {
             <DialogTitle>Referrals — {referralEmail ?? ''}</DialogTitle>
             <DialogDescription>Referral earnings, users, and payment details.</DialogDescription>
           </DialogHeader>
-          {referralQuery.isLoading && <p className="text-muted-foreground">Loading…</p>}
+          {referralQuery.isLoading && <TableSkeleton columns={7} rows={4} />}
           {referralQuery.isError && <p className="text-destructive">{(referralQuery.error as Error).message}</p>}
           {referralQuery.data && (
             <ReferralPanel

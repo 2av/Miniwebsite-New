@@ -19,6 +19,7 @@ import { ChangePasswordPage } from '@/features/portal/ChangePasswordPage'
 import { ReferralPage } from '@/features/portal/ReferralPage'
 import { KitPage } from '@/features/portal/KitPage'
 import { VerificationPage } from '@/features/portal/VerificationPage'
+import { TaxInvoicePage } from '@/features/portal/TaxInvoicePage'
 import { IdCardPage } from '@/features/portal/IdCardPage'
 import { InvoiceHistoryPage, InvoiceDetailPage } from '@/features/portal/InvoicePages'
 import {
@@ -142,6 +143,7 @@ export function AppRouter() {
         <Route path="collaboration" element={<ReferralPage />} />
         <Route path="kit" element={<KitPage />} />
         <Route path="verification" element={<VerificationPage />} />
+        <Route path="tax-invoice" element={<TaxInvoicePage />} />
         <Route path="id-card" element={<IdCardPage />} />
         <Route path="idcard" element={<Navigate to="/id-card" replace />} />
         <Route path="customer-manager" element={<CustomerManagerPage />} />

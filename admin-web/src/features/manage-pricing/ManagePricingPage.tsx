@@ -53,6 +53,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { TableSkeletonRows } from '@/components/ui/table-skeleton'
 
 const GST_RATE = 1.18
 /** Select value for lifetime validity, saved as no months. */
@@ -326,13 +327,7 @@ export function ManagePricingPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {listQuery.isLoading && (
-                  <TableRow>
-                    <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
-                      Loading…
-                    </TableCell>
-                  </TableRow>
-                )}
+                {listQuery.isLoading && <TableSkeletonRows columns={7} />}
                 {!listQuery.isLoading && items.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">

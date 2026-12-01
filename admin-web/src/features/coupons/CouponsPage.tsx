@@ -53,6 +53,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { TableSkeletonRows } from '@/components/ui/table-skeleton'
 
 const COUPON_TYPES = ['Festive Discount', 'Promotional Discount']
 const FORM_STATUSES = ['Active', 'InActive']
@@ -401,13 +402,7 @@ export function CouponsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {listQuery.isLoading && (
-                  <TableRow>
-                    <TableCell colSpan={COLUMNS.length} className="py-10 text-center text-muted-foreground">
-                      Loading…
-                    </TableCell>
-                  </TableRow>
-                )}
+                {listQuery.isLoading && <TableSkeletonRows columns={COLUMNS.length} />}
                 {listQuery.isError && (
                   <TableRow>
                     <TableCell colSpan={COLUMNS.length} className="py-10 text-center text-destructive">

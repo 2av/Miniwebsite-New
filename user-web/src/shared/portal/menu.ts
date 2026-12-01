@@ -13,6 +13,7 @@ export type PortalFeature =
   | 'referral'
   | 'sales'
   | 'verification'
+  | 'tax-invoice'
   | 'customers'
   | 'marketing'
   | 'id-card'
@@ -34,6 +35,12 @@ const ITEMS: Record<PortalFeature, PortalMenuItem> = {
     icon: 'fa-check-square-o',
     url: '/verification',
   },
+  'tax-invoice': {
+    id: 'tax-invoice',
+    label: 'Self Invoice',
+    icon: 'fa-file-text-o',
+    url: '/tax-invoice',
+  },
   customers: { id: 'customers', label: 'Customer Manager', icon: 'fa-users', url: '/customer-manager' },
   marketing: { id: 'marketing', label: 'Marketing Resources', icon: 'fa-bullhorn', url: '/kit' },
   'id-card': { id: 'id-card', label: 'ID Card', icon: 'fa-id-card', url: '/id-card' },
@@ -42,6 +49,7 @@ const ITEMS: Record<PortalFeature, PortalMenuItem> = {
 const PARTNER_MENU: PortalFeature[] = [
   'dashboard',
   'verification',
+  'tax-invoice',
   'referral',
   'customers',
   'id-card',
@@ -53,7 +61,7 @@ const PARTNER_MENU: PortalFeature[] = [
  * Must stay aligned with `PortalMenu.cs`.
  */
 const MENU_BY_PREFIX: Record<UserTypePrefix, PortalFeature[]> = {
-  SBU: ['dashboard', 'referral', 'customers', 'verification', 'marketing'],
+  SBU: ['dashboard', 'referral', 'customers', 'verification', 'tax-invoice', 'marketing'],
   SBPU: ['dashboard'],
   FRP: PARTNER_MENU,
   DMP: PARTNER_MENU,
@@ -89,7 +97,7 @@ export function portalFeaturesFor(prefix?: string | null, gate?: OnboardingGate 
   if (key === 'SBU') {
     if (stage === 'Account only' || stage === 'Payment due') return ['dashboard']
     const open: PortalFeature[] = ['dashboard', 'customers', 'marketing']
-    if (referralUnlocked(gate)) open.push('referral', 'verification')
+    if (referralUnlocked(gate)) open.push('referral', 'verification', 'tax-invoice')
     return open.filter((item) => catalog.includes(item))
   }
   if (stage === 'Account only' || stage === 'Payment due') return ['dashboard']
@@ -131,6 +139,7 @@ function pathFeature(pathname: string): PortalFeature | 'referral-area' | null {
   if (pathname === '/referral' || pathname.startsWith('/referral/') || pathname === '/collaboration')
     return 'referral-area'
   if (pathname === '/verification' || pathname.startsWith('/verification/')) return 'verification'
+  if (pathname === '/tax-invoice' || pathname.startsWith('/tax-invoice/')) return 'tax-invoice'
   if (
     pathname === '/customer-manager' ||
     pathname.startsWith('/customer-manager/') ||

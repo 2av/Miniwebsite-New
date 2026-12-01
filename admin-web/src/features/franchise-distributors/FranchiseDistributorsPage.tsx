@@ -55,6 +55,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { TableSkeleton, TableSkeletonRows } from '@/components/ui/table-skeleton'
 
 function formatDate(value?: string | null) {
   if (!value) return '-'
@@ -240,13 +241,7 @@ export function FranchiseDistributorsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-              {listQuery.isLoading && (
-                <TableRow>
-                  <TableCell colSpan={21} className="px-4 py-10 text-center text-muted-foreground">
-                    Loading…
-                  </TableCell>
-                </TableRow>
-              )}
+              {listQuery.isLoading && <TableSkeletonRows columns={21} />}
               {listQuery.isError && (
                 <TableRow>
                   <TableCell colSpan={21} className="px-4 py-10 text-center text-destructive">
@@ -309,7 +304,7 @@ export function FranchiseDistributorsPage() {
             <DialogTitle>Dashboard — {dashboardEmail ?? ''}</DialogTitle>
             <DialogDescription>ShareBizz dashboard details for this distributor.</DialogDescription>
           </DialogHeader>
-          {dashboardQuery.isLoading && <p className="text-muted-foreground">Loading…</p>}
+          {dashboardQuery.isLoading && <TableSkeleton columns={6} rows={4} />}
           {dashboardQuery.isError && <p className="text-destructive">{(dashboardQuery.error as Error).message}</p>}
           {dashboardQuery.data && (
             <div className="overflow-x-auto">
@@ -353,7 +348,7 @@ export function FranchiseDistributorsPage() {
             <DialogTitle>Referrals — {referralEmail ?? ''}</DialogTitle>
             <DialogDescription>Referral earnings, bank details, and referred users.</DialogDescription>
           </DialogHeader>
-          {referralQuery.isLoading && <p className="text-muted-foreground">Loading…</p>}
+          {referralQuery.isLoading && <TableSkeleton columns={7} rows={4} />}
           {referralQuery.isError && <p className="text-destructive">{(referralQuery.error as Error).message}</p>}
           {referralQuery.data && (
             <ReferralPanel

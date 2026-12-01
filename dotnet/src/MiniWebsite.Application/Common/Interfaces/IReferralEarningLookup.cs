@@ -8,4 +8,16 @@ public interface IReferralEarningLookup
     /// Returns 0 when there is no referrer or no matching Fixed earning.
     /// </summary>
     Task<decimal> GetSignupEarningAsync(int? referrerUserId, string planCategory, CancellationToken ct = default);
+
+    /// <summary>
+    /// Sets a still-open referral earning to the referrer's commission for the plan that was paid.
+    /// Leaves the row unchanged when a payout has started or that role has no earning on the plan.
+    /// </summary>
+    Task ApplyPaidPlanEarningAsync(int referredUserId, string? planName, string? planCategory, CancellationToken ct = default);
+
+    /// <summary>
+    /// Fills open referral earnings from the plan the referred user actually paid.
+    /// Returns an explanation when a paid sale still has no commission configured.
+    /// </summary>
+    Task<string?> PriceOpenPaidEarningsAsync(CancellationToken ct = default);
 }

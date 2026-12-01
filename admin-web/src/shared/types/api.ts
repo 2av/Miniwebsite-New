@@ -329,6 +329,8 @@ export type ManageReferralRow = {
   partnerInvoiceApproval?: string
   partnerInvoiceApprovalTone?: string
   partnerInvoiceId?: number | null
+  payoutPeriod?: string
+  canApprovePayout?: boolean
 }
 
 export type ManageReferralsPage = {

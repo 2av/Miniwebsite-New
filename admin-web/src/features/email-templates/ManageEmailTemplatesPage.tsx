@@ -54,6 +54,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { TableSkeletonRows } from '@/components/ui/table-skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import {
   Dialog,
@@ -290,11 +291,7 @@ export function ManageEmailTemplatesPage() {
               </TableHeader>
               <TableBody>
                 {listQuery.isLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="py-10 text-center text-slate-500">
-                      Loading…
-                    </TableCell>
-                  </TableRow>
+                  <TableSkeletonRows columns={5} />
                 ) : templates.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={5} className="py-10 text-center text-slate-500">

@@ -27,6 +27,7 @@ import {
   Monitor,
   FileSignature,
   FileText,
+  Receipt,
   Files,
   Mail,
   Network,
@@ -207,6 +208,7 @@ const nav: NavNode[] = [
     ],
   },
   { kind: 'link', to: '/referral-commissions', label: 'Referral Commissions', icon: Share2 },
+  { kind: 'link', to: '/invoice-payouts', label: 'Invoice & Payout', icon: Receipt },
   
   {
     kind: 'group',

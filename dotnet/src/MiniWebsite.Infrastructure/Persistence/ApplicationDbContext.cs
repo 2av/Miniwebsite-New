@@ -19,6 +19,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<FieldSalesDeal> FieldSalesDeals => Set<FieldSalesDeal>();
     public DbSet<ReferralEarning> ReferralEarnings => Set<ReferralEarning>();
     public DbSet<ReferralPayment> ReferralPayments => Set<ReferralPayment>();
+    public DbSet<PayoutStatusEvent> PayoutStatusEvents => Set<PayoutStatusEvent>();
     public DbSet<Coupon> Coupons => Set<Coupon>();
     public DbSet<DealCustomerMapping> DealCustomerMappings => Set<DealCustomerMapping>();
     public DbSet<Card> Cards => Set<Card>();
@@ -67,6 +68,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         await AssignUserCodesAsync(cancellationToken);
         await AssignOrderCodesAsync(cancellationToken);
         await AssignDbCodesAsync(cancellationToken);
+        await SkipBlockedCommissionsAsync(cancellationToken);
 
         for (var attempt = 1; ; attempt++)
         {
@@ -89,6 +91,56 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
     private static bool IsCommissionCodeConflict(DbUpdateException ex) =>
         ex.InnerException?.Message.Contains("IX_referral_earnings_CommissionCode", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>
+    /// A failed or duplicate referral does not get a second commission.
+    /// Field Sales Team sales are excluded from partner referral commission.
+    /// </summary>
+    private async Task SkipBlockedCommissionsAsync(CancellationToken ct)
+    {
+        var added = ChangeTracker.Entries<ReferralEarning>()
+            .Where(e => e.State == EntityState.Added)
+            .ToList();
+        if (added.Count == 0) return;
+
+        var referredIds = added
+            .Select(e => e.Entity.ReferredUserId)
+            .Where(id => id != null)
+            .Select(id => id!.Value)
+            .Distinct()
+            .ToList();
+        var prefixes = referredIds.Count == 0
+            ? []
+            : await Users.AsNoTracking()
+                .Where(u => referredIds.Contains(u.Id))
+                .Select(u => new { u.Id, Prefix = u.AssignedRole == null ? null : u.AssignedRole.Prefix })
+                .ToListAsync(ct);
+        var fst = prefixes
+            .Where(r => string.Equals(r.Prefix, RolePrefixes.FieldSalesTeam, StringComparison.OrdinalIgnoreCase))
+            .Select(r => r.Id)
+            .ToHashSet();
+        var existing = referredIds.Count == 0
+            ? []
+            : await ReferralEarnings.AsNoTracking()
+                .Where(e => e.ReferredUserId != null && referredIds.Contains(e.ReferredUserId.Value) && e.Status != "Rejected")
+                .Select(e => new { e.ReferrerUserId, e.ReferredUserId })
+                .ToListAsync(ct);
+        var seen = existing.Select(e => (e.ReferrerUserId, e.ReferredUserId)).ToHashSet();
+
+        foreach (var entry in added)
+        {
+            var earning = entry.Entity;
+            if (earning.ReferredUserId is int referredId && fst.Contains(referredId))
+            {
+                entry.State = EntityState.Detached;
+                continue;
+            }
+
+            if (earning.ReferredUserId == null) continue;
+            if (!seen.Add((earning.ReferrerUserId, earning.ReferredUserId)))
+                entry.State = EntityState.Detached;
+        }
+    }
 
     /// <summary>
     /// Numbers commissions per Indian financial year (April–March) of the referral date:

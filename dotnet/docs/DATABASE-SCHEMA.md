@@ -147,6 +147,8 @@ A stored value outside that list is rewritten to the normal default before the c
 | referral_earnings | ReferrerUserId | users.Id | Set null | No |
 | referral_earnings | ReferredUserId | users.Id | Set null | No |
 | referral_payments | ReferralEarningId | referral_earnings.Id | Restrict | Yes |
+| payout_status_events | InvoiceId | invoices.Id | Cascade | Yes |
+| payout_status_events | ActorUserId | users.Id | Set null | No |
 | customers | OwnerUserId | users.Id | Cascade | Yes |
 | uploaded_files | UserId | users.Id | Cascade | Yes |
 | customer_followups | CustomerId | customers.Id | Cascade | Yes |
@@ -561,6 +563,8 @@ One row is one message in the verification thread. `Kind` is `submitted`, `appro
 ### invoices
 Entity `Invoice`. Primary key `Id`. Indexes: INDEX(CardId) | UNIQUE(InvoiceNumber) | UNIQUE(OrderCode) | INDEX(UserEmail) | INDEX(UserId).
 
+`CommissionSnapshot` is the frozen referral commission tax invoice, including earlier drafts. Sale invoices leave it empty. An issued snapshot is not edited; partner approval only stamps the same version. `PayoutStatus` is set only on a referral payout and follows the payout status sequence.
+
 | Column | Type | Null |
 |---|---|---|
 | Id | int identity | No |
@@ -575,6 +579,7 @@ Entity `Invoice`. Primary key `Id`. Indexes: INDEX(CardId) | UNIQUE(InvoiceNumbe
 | BillingState | longtext | No |
 | CardId | int | Yes |
 | CgstAmount | decimal(12,2) | No |
+| CommissionSnapshot | longtext | Yes |
 | CreatedAt | datetime(6) | Yes |
 | DiscountAmount | decimal(12,2) | No |
 | FinalAmount | decimal(12,2) | No |
@@ -588,6 +593,7 @@ Entity `Invoice`. Primary key `Id`. Indexes: INDEX(CardId) | UNIQUE(InvoiceNumbe
 | PaymentDate | datetime(6) | Yes |
 | PaymentStatus | varchar(20) | No |
 | PaymentType | longtext | No |
+| PayoutStatus | varchar(40) | Yes |
 | PlanName | longtext | Yes |
 | PlanValidity | longtext | Yes |
 | PromoCode | longtext | Yes |
@@ -778,6 +784,7 @@ Entity `ReferralEarning`. Primary key `Id`. Indexes: UNIQUE(CommissionCode) | IN
 | Amount | decimal(12,2) | No |
 | CommissionCode | varchar(30) | Yes |
 | CouponId | int | Yes |
+| DeferredPayoutKey | varchar(40) | Yes |
 | InvoiceId | int | Yes |
 | IsCollaboration | varchar(10) | No |
 | PaymentDate | datetime(6) | Yes |
@@ -789,6 +796,23 @@ Entity `ReferralEarning`. Primary key `Id`. Indexes: UNIQUE(CommissionCode) | IN
 | ReferrerEmail | varchar(255) | No |
 | ReferrerUserId | int | Yes |
 | Status | varchar(20) | No |
+
+`DeferredPayoutKey` is the next payout window when an approval deadline moves the commission forward. It is empty while the earning stays in the window of its sale date.
+
+### payout_status_events
+Entity `PayoutStatusEvent`. Primary key `Id`. Indexes: INDEX(InvoiceId) | INDEX(ActorUserId).
+
+One row is one status change for a partner payout. It stores the status, the time, who acted, and the reason. Bank account numbers are not stored.
+
+| Column | Type | Null |
+|---|---|---|
+| Id | int identity | No |
+| ActorName | varchar(150) | No |
+| ActorUserId | int | Yes |
+| CreatedAt | datetime(6) | No |
+| InvoiceId | int | No |
+| Reason | varchar(2000) | Yes |
+| Status | varchar(40) | No |
 
 ### referral_payments
 Entity `ReferralPayment`. Primary key `Id`. Indexes: INDEX(ReferralEarningId).

@@ -294,7 +294,6 @@ export function DashboardPage() {
           }
         />
 
-        {loading && <p>Loading dashboard...</p>}
         {error && <div className="alert alert-danger">{error}</div>}
 
         {!loading && !error && paymentDue && (
@@ -359,7 +358,7 @@ export function DashboardPage() {
           </div>
         )}
 
-        {!loading && !error && isFranchisee && franchisee && !paymentDue && !docsOnly && (
+        {!error && isFranchisee && (loading || franchisee) && !paymentDue && !docsOnly && (
           <div className="card mb-4 sb-dash-panel">
             <div className="card-body">
               <div className="FranchiseeDashboard-head">
@@ -387,7 +386,9 @@ export function DashboardPage() {
                       </div>
                       <div className="content">
                         <p>DB Profiles</p>
-                        <h4 className="marginbottom5">{franchisee.totalCardsCreated}</h4>
+                        <h4 className="marginbottom5">
+                          {loading || !franchisee ? <span className="mw-skel mw-skel-count" /> : franchisee.totalCardsCreated}
+                        </h4>
                       </div>
                     </div>
                   </div>
@@ -399,12 +400,13 @@ export function DashboardPage() {
                 rows={franchiseeRows}
                 resetKey={session?.email ?? ''}
                 emptyMessage="No users found."
+                loading={loading}
               />
             </div>
           </div>
         )}
 
-        {!loading && !error && !isFranchisee && customer && !paymentDue && !docsOnly && (
+        {!error && !isFranchisee && (loading || customer) && !paymentDue && !docsOnly && (
           <div className="card mb-4 sb-dash-panel">
             <div className="card-body">
               <div className="CustomerDashboard-head">
@@ -432,12 +434,14 @@ export function DashboardPage() {
                 rows={customerRows}
                 resetKey={session?.email ?? ''}
                 emptyMessage="No DB Profiles found. Create your first one!"
+                hideAccountColumns
+                loading={loading}
               />
 
               <br />
               <br />
               {/* Same gate as PHP: show unless collaboration is on without mw_referral_id */}
-              {showReferralBox && (session?.collaborationEnabled !== true || customer.mwReferralId === 1) && customer.referralCode ? (
+              {customer && showReferralBox && (session?.collaborationEnabled !== true || customer.mwReferralId === 1) && customer.referralCode ? (
                 <>
                   <div className="referral-id">ShareBizz Referral ID</div>
                   <div className="referral-container">

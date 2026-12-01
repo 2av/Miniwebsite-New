@@ -64,6 +64,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { TableSkeletonRows } from '@/components/ui/table-skeleton'
 import { Textarea } from '@/components/ui/textarea'
 
 const emptyForm: UpsertCategoryPayload = {
@@ -395,13 +396,7 @@ export function ManageCategoriesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {listQuery.isLoading && (
-                  <TableRow>
-                    <TableCell colSpan={11} className="py-10 text-center text-muted-foreground">
-                      Loading…
-                    </TableCell>
-                  </TableRow>
-                )}
+                {listQuery.isLoading && <TableSkeletonRows columns={11} />}
                 {listQuery.isError && (
                   <TableRow>
                     <TableCell colSpan={11} className="py-10 text-center text-destructive">

@@ -136,6 +136,7 @@ public class CommerceConfigurations :
         builder.Property(x => x.BillingEmail).HasMaxLength(255);
         builder.Property(x => x.BillingCity).HasMaxLength(100);
         builder.Property(x => x.PaymentStatus).HasMaxLength(20);
+        builder.Property(x => x.PayoutStatus).HasMaxLength(40);
         builder.Property(x => x.AdminComment).HasMaxLength(1000);
         builder.Property(x => x.OriginalAmount).HasPrecision(12, 2);
         builder.Property(x => x.DiscountAmount).HasPrecision(12, 2);

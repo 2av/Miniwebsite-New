@@ -1312,6 +1312,9 @@ namespace MiniWebsite.Infrastructure.Persistence.Migrations
                         .HasPrecision(12, 2)
                         .HasColumnType("decimal(12,2)");
 
+                    b.Property<string>("CommissionSnapshot")
+                        .HasColumnType("longtext");
+
                     b.Property<DateTime?>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -1363,6 +1366,10 @@ namespace MiniWebsite.Infrastructure.Persistence.Migrations
                     b.Property<string>("PaymentType")
                         .IsRequired()
                         .HasColumnType("longtext");
+
+                    b.Property<string>("PayoutStatus")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
 
                     b.Property<string>("PlanName")
                         .HasColumnType("longtext");
@@ -1785,6 +1792,46 @@ namespace MiniWebsite.Infrastructure.Persistence.Migrations
                     b.ToTable("password_reset_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("MiniWebsite.Domain.Entities.PayoutStatusEvent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<int?>("ActorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("InvoiceId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("InvoiceId");
+
+                    b.ToTable("payout_status_events", (string)null);
+                });
+
             modelBuilder.Entity("MiniWebsite.Domain.Entities.PlanCommission", b =>
                 {
                     b.Property<int>("Id")
@@ -1985,6 +2032,10 @@ namespace MiniWebsite.Infrastructure.Persistence.Migrations
 
                     b.Property<int?>("CouponId")
                         .HasColumnType("int");
+
+                    b.Property<string>("DeferredPayoutKey")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
 
                     b.Property<int?>("InvoiceId")
                         .HasColumnType("int");
@@ -2941,6 +2992,24 @@ namespace MiniWebsite.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("MiniWebsite.Domain.Entities.PayoutStatusEvent", b =>
+                {
+                    b.HasOne("MiniWebsite.Domain.Entities.User", "Actor")
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("MiniWebsite.Domain.Entities.Invoice", "Invoice")
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Actor");
+
+                    b.Navigation("Invoice");
                 });
 
             modelBuilder.Entity("MiniWebsite.Domain.Entities.PlanCommission", b =>

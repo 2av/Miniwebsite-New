@@ -1,9 +1,11 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using MiniWebsite.Application.Admin.EmailTemplates;
+using MiniWebsite.Application.Admin.InvoicePayouts;
 using MiniWebsite.Application.Admin.ManageReferrals.Dtos;
 using MiniWebsite.Application.Common.Interfaces;
 using MiniWebsite.Application.Common.Models;
+using MiniWebsite.Application.Portal;
 using MiniWebsite.Domain.Common;
 using MiniWebsite.Domain.Entities;
 using MiniWebsite.Domain.Enums;
@@ -17,16 +19,19 @@ public class AdminManageReferralsService : IAdminManageReferralsService
     private const int MaxCommentLength = 1000;
 
     private readonly IApplicationDbContext _db;
+    private readonly IReferralEarningLookup _earnings;
     private readonly ILibraryEmailSender _mail;
 
-    public AdminManageReferralsService(IApplicationDbContext db, ILibraryEmailSender mail)
+    public AdminManageReferralsService(IApplicationDbContext db, IReferralEarningLookup earnings, ILibraryEmailSender mail)
     {
         _db = db;
+        _earnings = earnings;
         _mail = mail;
     }
 
     public async Task<ApiResult<ManageReferralsPageDto>> ListAsync(ManageReferralsQuery query, CancellationToken ct = default)
     {
+        await _earnings.PriceOpenPaidEarningsAsync(ct);
         query.Page = query.Page < 1 ? 1 : query.Page;
         query.PageSize = query.PageSize is < 1 or > 100 ? 10 : query.PageSize;
 
@@ -115,9 +120,18 @@ public class AdminManageReferralsService : IAdminManageReferralsService
         foreach (var doc in docRows)
             docByUser.TryAdd(doc.UserId, doc.Status);
 
-        var partnerInvoiceRows = await _db.Invoices.AsNoTracking()
-            .Where(i => i.UserId != null && referrerIds.Contains(i.UserId.Value))
-            .Select(i => new { UserId = i.UserId!.Value, i.Id, i.PaymentStatus })
+        var payoutInvoiceIds = earnings.Where(e => e.PayoutInvoiceId != null).Select(e => e.PayoutInvoiceId!.Value).Distinct().ToList();
+        var payoutInvoices = await _db.Invoices.AsNoTracking()
+            .Where(i => i.PaymentType == ReferralCommissionRules.PaymentType
+                && ((i.UserId != null && referrerIds.Contains(i.UserId.Value)) || payoutInvoiceIds.Contains(i.Id)))
+            .Select(i => new { i.Id, UserId = i.UserId, i.ReferenceNumber, i.PayoutStatus, i.PaymentDate })
+            .ToListAsync(ct);
+        var fyEarnings = await _db.ReferralEarnings.AsNoTracking()
+            .Where(e => e.ReferrerUserId != null
+                && referrerIds.Contains(e.ReferrerUserId.Value)
+                && e.Amount > 0
+                && e.Status != "Rejected")
+            .Select(e => new { e.Id, ReferrerId = e.ReferrerUserId!.Value, e.ReferralDate, e.Amount })
             .ToListAsync(ct);
 
         var rows = earnings.Select(e =>
@@ -174,16 +188,30 @@ public class AdminManageReferralsService : IAdminManageReferralsService
             if (e.ReferrerUserId is { } docUserId && docByUser.TryGetValue(docUserId, out var docStatus))
                 documentStatus = MapDocumentStatus(docStatus);
 
-            var partnerInvoice = e.ReferrerUserId is { } invoiceUserId
-                ? partnerInvoiceRows
-                    .Where(i => i.UserId == invoiceUserId && i.Id != order?.Id)
-                    .OrderByDescending(i => i.Id)
-                    .FirstOrDefault()
-                : null;
-            var (approval, approvalTone) = PartnerInvoiceApproval(partnerInvoice?.PaymentStatus, partnerInvoice != null);
+            var window = ReferralCommissionRules.TryFromKey(e.DeferredPayoutKey, out var deferred)
+                ? deferred
+                : ReferralCommissionRules.ForSale(DateOnly.FromDateTime(e.ReferralDate));
+            var payoutInvoice = e.PayoutInvoiceId is int payoutId
+                ? payoutInvoices.FirstOrDefault(i => i.Id == payoutId)
+                : payoutInvoices.FirstOrDefault(i => i.UserId == e.ReferrerUserId && i.ReferenceNumber == window.Reference);
+            var (approval, approvalTone, canApprove) = PayoutApproval(commission, payoutInvoice?.PayoutStatus, payoutInvoice?.PaymentDate);
 
             var commissionGst = decimal.Round(e.Amount * 0.18m, 2, MidpointRounding.AwayFromZero);
-            var tds = decimal.Round(e.Amount * 0.02m, 2, MidpointRounding.AwayFromZero);
+            var priorFy = e.ReferrerUserId is int referrerForTds
+                ? fyEarnings
+                    .Where(other => other.ReferrerId == referrerForTds && other.Id != e.Id)
+                    .Where(other =>
+                    {
+                        var saleDay = DateOnly.FromDateTime(e.ReferralDate);
+                        var (fyStart, fyEnd) = ReferralCommissionRules.FinancialYearRange(saleDay);
+                        var otherDay = DateOnly.FromDateTime(other.ReferralDate);
+                        if (otherDay < fyStart || otherDay > fyEnd) return false;
+                        return other.ReferralDate < e.ReferralDate
+                            || (other.ReferralDate == e.ReferralDate && other.Id < e.Id);
+                    })
+                    .Sum(other => other.Amount)
+                : 0m;
+            var tds = ReferralCommissionRules.TdsFor(priorFy, e.Amount);
             var payable = e.Amount + commissionGst - tds;
 
             return new ManageReferralRowDto(
@@ -220,7 +248,9 @@ public class AdminManageReferralsService : IAdminManageReferralsService
                 FormatRupees(payable),
                 approval,
                 approvalTone,
-                partnerInvoice?.Id);
+                payoutInvoice?.Id,
+                window.PeriodLabel,
+                canApprove);
         }).ToList();
 
         return ApiResult<ManageReferralsPageDto>.Ok(new ManageReferralsPageDto(
@@ -388,9 +418,30 @@ public class AdminManageReferralsService : IAdminManageReferralsService
             .FirstOrDefaultAsync(r => r.Id == request.ReferralId, ct);
         if (earning == null)
             return ApiResult.Fail("Referral not found");
+        if (earning.Status == "Paid")
+            return ApiResult.Fail("This commission is already paid.");
+
+        var paidMapBefore = await GetPaidAmountsByReferralIdsAsync([request.ReferralId], ct);
+        paidMapBefore.TryGetValue(request.ReferralId, out var alreadyPaid);
+        if (alreadyPaid >= earning.Amount)
+            return ApiResult.Fail("This commission is already paid.");
 
         var processedBy = string.IsNullOrWhiteSpace(request.ProcessedBy) ? "admin" : request.ProcessedBy.Trim();
         var now = AppClock.Now;
+        Invoice? payout = null;
+        if (earning.PayoutInvoiceId is int payoutId)
+        {
+            payout = await _db.Invoices.FirstOrDefaultAsync(i => i.Id == payoutId, ct);
+            if (payout?.PayoutStatus == PayoutWorkflowStatus.PaidSuccessfully)
+                return ApiResult.Fail("This commission is already paid.");
+            if (payout?.PayoutStatus == PayoutWorkflowStatus.PaymentFailed)
+                return ApiResult.Fail("Finance must verify the failed payment before it can be retried.");
+            if (payout != null && payout.PayoutStatus != null
+                && payout.PayoutStatus is not (PayoutWorkflowStatus.PayoutScheduled or PayoutWorkflowStatus.PaymentProcessing))
+                return ApiResult.Fail("This payout is not scheduled for payment.");
+            if (payout?.PayoutStatus == PayoutWorkflowStatus.PayoutScheduled)
+                PayoutWorkflow.Record(_db, payout, PayoutWorkflowStatus.PaymentProcessing, null, processedBy, "Payment started.", now);
+        }
 
         _db.ReferralPayments.Add(new ReferralPayment
         {
@@ -412,6 +463,7 @@ public class AdminManageReferralsService : IAdminManageReferralsService
         {
             earning.Status = "Paid";
             earning.PaymentDate = now;
+            earning.PayoutAcceptance = PayoutAcceptanceStatus.Processed;
         }
         else
         {
@@ -420,6 +472,21 @@ public class AdminManageReferralsService : IAdminManageReferralsService
         }
 
         await _db.SaveChangesAsync(ct);
+        if (earning.Status == "Paid" && payout != null)
+        {
+            var siblings = await _db.ReferralEarnings.AsNoTracking()
+                .Where(e => e.PayoutInvoiceId == payout.Id)
+                .Select(e => e.Status)
+                .ToListAsync(ct);
+            if (siblings.Count > 0 && siblings.All(status => status == "Paid")
+                && payout.PayoutStatus != PayoutWorkflowStatus.PaidSuccessfully)
+            {
+                PayoutWorkflow.Record(_db, payout, PayoutWorkflowStatus.PaidSuccessfully, null, processedBy, "UTR " + request.TransactionNumber.Trim() + " recorded.", now);
+                payout.PaymentStatus = "Paid";
+                payout.PaymentDate = now;
+                await _db.SaveChangesAsync(ct);
+            }
+        }
         if (earning.Status == "Paid")
             await NotifyPayoutProcessedAsync(earning, request, totalPaid, now, ct);
         return ApiResult.Ok($"Payment of ₹{request.Amount:N0} processed successfully");
@@ -594,12 +661,30 @@ public class AdminManageReferralsService : IAdminManageReferralsService
         _ => "neutral",
     };
 
-    private static (string Label, string Tone) PartnerInvoiceApproval(string? paymentStatus, bool hasInvoice)
+    private static (string Label, string Tone, bool CanApprove) PayoutApproval(
+        string commission, string? payoutStatus, DateTime? paidOn)
     {
-        if (!hasInvoice) return ("Pending", "warn");
-        if (string.Equals(paymentStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
-            return ("Rejected", "danger");
-        if (IsPaid(paymentStatus)) return ("Approved", "ok");
-        return ("Pending", "warn");
+        if (string.IsNullOrWhiteSpace(payoutStatus) || PayoutWorkflowStatus.IsOpenDraft(payoutStatus))
+            return ("Pending", "warn", commission == "Eligible");
+
+        var label = AdminInvoicePayoutsService.DisplayStatus(payoutStatus, paidOn);
+        var tone = payoutStatus switch
+        {
+            PayoutWorkflowStatus.PaidSuccessfully
+                or PayoutWorkflowStatus.PartnerApproved
+                or PayoutWorkflowStatus.DocumentIssued
+                or PayoutWorkflowStatus.PendingFinalAdminApproval
+                or PayoutWorkflowStatus.FinalApproved
+                or PayoutWorkflowStatus.PayoutScheduled
+                or PayoutWorkflowStatus.PaymentProcessing
+                => "ok",
+            PayoutWorkflowStatus.CorrectionRequired
+                or PayoutWorkflowStatus.Rejected
+                or PayoutWorkflowStatus.Cancelled
+                or PayoutWorkflowStatus.PaymentFailed
+                => "danger",
+            _ => "warn",
+        };
+        return (label, tone, false);
     }
 }

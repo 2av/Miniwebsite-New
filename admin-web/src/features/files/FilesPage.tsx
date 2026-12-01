@@ -23,6 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { TableSkeletonRows } from '@/components/ui/table-skeleton'
 
 function formatSize(bytes: number) {
   if (!Number.isFinite(bytes) || bytes < 0) return '—'
@@ -212,13 +213,7 @@ export function FilesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {listQuery.isLoading && (
-                  <TableRow>
-                    <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                      Loading…
-                    </TableCell>
-                  </TableRow>
-                )}
+                {listQuery.isLoading && <TableSkeletonRows columns={8} />}
                 {listQuery.isError && (
                   <TableRow>
                     <TableCell colSpan={8} className="py-10 text-center text-destructive">

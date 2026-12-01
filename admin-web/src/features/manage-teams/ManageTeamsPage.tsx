@@ -63,6 +63,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { TableSkeleton, TableSkeletonRows } from '@/components/ui/table-skeleton'
 
 type FormState = {
   firstName: string
@@ -357,13 +358,7 @@ export function ManageTeamsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {listQuery.isLoading && (
-                  <TableRow>
-                    <TableCell colSpan={15} className="py-10 text-center text-muted-foreground">
-                      Loading…
-                    </TableCell>
-                  </TableRow>
-                )}
+                {listQuery.isLoading && <TableSkeletonRows columns={15} />}
                 {listQuery.isError && (
                   <TableRow>
                     <TableCell colSpan={15} className="py-10 text-center text-destructive">
@@ -602,7 +597,7 @@ export function ManageTeamsPage() {
           <DialogHeader>
             <DialogTitle>Dashboard — {dashboardEmail}</DialogTitle>
           </DialogHeader>
-          {dashboardQuery.isLoading && <p className="text-muted-foreground">Loading…</p>}
+          {dashboardQuery.isLoading && <TableSkeleton columns={5} rows={4} />}
           {dashboardQuery.isError && (
             <p className="text-destructive">{(dashboardQuery.error as Error).message}</p>
           )}
@@ -652,7 +647,7 @@ export function ManageTeamsPage() {
                 : null}
             </DialogDescription>
           </DialogHeader>
-          {referralsQuery.isLoading && <p className="text-muted-foreground">Loading…</p>}
+          {referralsQuery.isLoading && <TableSkeleton columns={8} rows={4} />}
           {referralsQuery.isError && (
             <p className="text-destructive">{(referralsQuery.error as Error).message}</p>
           )}
@@ -707,7 +702,7 @@ export function ManageTeamsPage() {
               {trackerQuery.data ? ` — ${trackerQuery.data.memberName}` : ''}
             </DialogTitle>
           </DialogHeader>
-          {trackerQuery.isLoading && <p className="text-muted-foreground">Loading…</p>}
+          {trackerQuery.isLoading && <TableSkeleton columns={7} rows={4} />}
           {trackerQuery.isError && (
             <p className="text-destructive">{(trackerQuery.error as Error).message}</p>
           )}

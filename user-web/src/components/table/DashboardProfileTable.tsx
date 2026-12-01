@@ -12,9 +12,9 @@ export const DASHBOARD_PROFILE_COLUMNS = [
   'Date Created',
   'Expiry Date',
   'DB Profile Status',
-  'Actions',
   'Profile Payment Status',
   'Product Invoice Details',
+  'Actions',
 ] as const
 
 export type DashboardProfileRow = {
@@ -40,6 +40,10 @@ type DashboardProfileTableProps = {
   /** Resets to page 1 when the signed-in user or filter changes. */
   resetKey?: string | number | null
   title?: string
+  /** Hide email, name, and phone when every row is the signed-in account. */
+  hideAccountColumns?: boolean
+  /** Header stays visible; body cells shimmer while the profile API is in flight. */
+  loading?: boolean
 }
 
 function fmtDate(value?: string | null) {
@@ -133,7 +137,19 @@ function InvoiceCell({ row }: { row: DashboardProfileRow }) {
   )
 }
 
-export function DashboardProfileTable({ rows, emptyMessage, resetKey, title }: DashboardProfileTableProps) {
+const ACCOUNT_COLUMNS = new Set<string>(['User Email', 'User Name', 'User Number'])
+
+export function DashboardProfileTable({
+  rows,
+  emptyMessage,
+  resetKey,
+  title,
+  hideAccountColumns = false,
+  loading = false,
+}: DashboardProfileTableProps) {
+  const columns = hideAccountColumns
+    ? DASHBOARD_PROFILE_COLUMNS.filter((heading) => !ACCOUNT_COLUMNS.has(heading))
+    : DASHBOARD_PROFILE_COLUMNS
   const pager = useClientPagination(rows.length, { resetKey })
   const pageRows = pager.slice(rows)
 
@@ -141,18 +157,28 @@ export function DashboardProfileTable({ rows, emptyMessage, resetKey, title }: D
     <div className={title ? 'ManageUsers' : undefined}>
       {title ? <h4 className="heading">{title}</h4> : null}
       <div className="table-responsive mw-table-scroll mw-table-scroll-wide mw-dashboard-table-wrap" id="dashboardTableWrap">
-        <table id="ReferredUsers" className="display table mb-0" style={{ textAlign: 'center' }}>
+        <table id="ReferredUsers" className="display table mb-0" style={{ textAlign: 'center' }} aria-busy={loading || undefined}>
           <thead className="bg-secondary">
             <tr>
-              {DASHBOARD_PROFILE_COLUMNS.map((heading) => (
+              {columns.map((heading) => (
                 <th key={heading}>{heading}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 ? (
+            {loading ? (
+              Array.from({ length: 6 }, (_, rowIndex) => (
+                <tr key={`skel-${rowIndex}`}>
+                  {columns.map((heading, colIndex) => (
+                    <td key={heading}>
+                      <span className={`mw-skel mw-skel-${(rowIndex + colIndex) % 3}`} />
+                    </td>
+                  ))}
+                </tr>
+              ))
+            ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={DASHBOARD_PROFILE_COLUMNS.length} className="text-center">
+                <td colSpan={columns.length} className="text-center">
                   {emptyMessage}
                 </td>
               </tr>
@@ -163,9 +189,13 @@ export function DashboardProfileTable({ rows, emptyMessage, resetKey, title }: D
                 return (
                   <tr key={row.key}>
                     <td>{cell(row.dbId)}</td>
-                    <td>{cell(row.email)}</td>
-                    <td>{cell(row.name)}</td>
-                    <td>{cell(row.phone)}</td>
+                    {hideAccountColumns ? null : (
+                      <>
+                        <td>{cell(row.email)}</td>
+                        <td>{cell(row.name)}</td>
+                        <td>{cell(row.phone)}</td>
+                      </>
+                    )}
                     <td>{cell(row.companyName)}</td>
                     <td>{fmtDate(row.createdAt)}</td>
                     <td>{expiry}</td>
@@ -173,13 +203,13 @@ export function DashboardProfileTable({ rows, emptyMessage, resetKey, title }: D
                       <span className={status.className}>{status.text}</span>
                     </td>
                     <td>
-                      <ProfileActions row={row} />
-                    </td>
-                    <td>
                       <PaymentCell row={row} />
                     </td>
                     <td style={{ textAlign: 'left' }}>
                       <InvoiceCell row={row} />
+                    </td>
+                    <td>
+                      <ProfileActions row={row} />
                     </td>
                   </tr>
                 )
@@ -187,7 +217,7 @@ export function DashboardProfileTable({ rows, emptyMessage, resetKey, title }: D
             )}
           </tbody>
         </table>
-        {pager.showPager ? (
+        {!loading && pager.showPager ? (
           <TablePagination
             total={rows.length}
             page={pager.page}

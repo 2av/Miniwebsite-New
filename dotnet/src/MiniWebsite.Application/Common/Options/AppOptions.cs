@@ -60,5 +60,33 @@ public class AppOptions
     /// <summary>Public relative path prefix, e.g. <c>assets/upload/verification</c>.</summary>
     public string VerificationUploadsRelativePath { get; set; } = "assets/upload/verification";
 
+    /// <summary>Seller on customer tax invoices and recipient on referral commission invoices. Address, GSTIN, PAN, and LLPIN come from company records, not from sample artwork.</summary>
+    public CompanyProfileOptions Company { get; set; } = new();
+
+    /// <summary>Payout review windows. The infographic dates are the defaults and can be changed here.</summary>
+    public PayoutPolicyOptions PayoutPolicy { get; set; } = new();
+
     private string SitePage(string path) => $"{SiteBaseUrl.TrimEnd('/')}/{path}";
+}
+
+public class CompanyProfileOptions
+{
+    public string LegalName { get; set; } = "Green Bug Online Services LLP";
+    public string RegisteredAddress { get; set; } = "";
+    public string City { get; set; } = "";
+    public string Pincode { get; set; } = "";
+    public string Gstin { get; set; } = "";
+    public string Pan { get; set; } = "";
+    public string Llpin { get; set; } = "";
+    public string State { get; set; } = "";
+    public string StateCode { get; set; } = "";
+}
+
+public class PayoutPolicyOptions
+{
+    /// <summary>Calendar days the partner has to approve, counted from the day the document was sent.</summary>
+    public int PartnerReviewDays { get; set; } = 3;
+
+    /// <summary>Final finance approval must be recorded at least this many days before the payout date.</summary>
+    public int FinalAdminLeadDays { get; set; } = 2;
 }

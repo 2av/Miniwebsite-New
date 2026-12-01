@@ -61,13 +61,39 @@ Current is the file in use. Replaced is an older verification file still stored 
 
 Existing accounts are set to Ready to sell. New SB Users and membership partners start at Payment due.
 
-## Payout invoice
+## Payout status
 
-- Awaiting acceptance
-- Accepted
-- Processed
+One status for each partner and payout cycle, stored on the payout invoice. Every change is kept in `payout_status_events` with the time, the person who acted, and the reason.
 
-The user accepts the invoice on the dashboard. Payment is recorded only after that acceptance.
+Main sequence:
+
+- Commission Calculated
+- Eligibility Verified
+- Document Preview Generated
+- Pending Internal Approval
+- Internal Approved
+- Awaiting Partner Approval
+- Partner Approved
+- Document Issued
+- Pending Final Admin Approval
+- Final Approved
+- Payout Scheduled
+- Payment Processing
+- Paid Successfully
+
+Exception statuses:
+
+- On Hold
+- Rejected
+- Correction Required
+- Awaiting Partner Resubmission
+- Postponed to Next Cycle
+- Payment Failed
+- Cancelled / Voided
+
+The partner approves the document. That issues it and waits for final finance approval. It does not mark the commission paid. Payment is recorded only after the payout is scheduled, and a paid commission is not deleted if a refund arrives later.
+
+The earning link `PayoutAcceptance` stays one of Awaiting acceptance, Accepted, or Processed. The partner screen shows the payout status above, not those three labels.
 
 ## Document verification
 

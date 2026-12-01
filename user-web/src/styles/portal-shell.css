@@ -1335,6 +1335,35 @@ main.Dashboard #dashboardTableWrap table#ReferredUsers td {
   vertical-align: middle;
 }
 
+.mw-skel {
+  display: inline-block;
+  height: 12px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e6eef8 0%, #f8fbfe 50%, #e6eef8 100%);
+  background-size: 200% 100%;
+  animation: mw-skel-shimmer 1.15s ease-in-out infinite;
+  vertical-align: middle;
+}
+
+.mw-skel-0 { width: 46px; }
+.mw-skel-1 { width: 92px; }
+.mw-skel-2 { width: 128px; }
+
+.mw-skel-count {
+  width: 2.4rem;
+  height: 1.35rem;
+  border-radius: 8px;
+}
+
+@keyframes mw-skel-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mw-skel { animation: none; background: #e6eef8; }
+}
+
 .sb-footer-links {
   display: flex;
   gap: 1rem;

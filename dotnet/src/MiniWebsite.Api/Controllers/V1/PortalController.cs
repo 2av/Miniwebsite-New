@@ -250,6 +250,16 @@ public class PortalController : ControllerBase
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
+    [HttpGet("tax-invoices")]
+    public async Task<ActionResult<ApiResult<IReadOnlyList<CommissionInvoiceRowDto>>>> TaxInvoices(
+        [FromQuery] string email, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+            return BadRequest(ApiResult<IReadOnlyList<CommissionInvoiceRowDto>>.Fail("email is required."));
+        var result = await _payouts.ListCommissionInvoicesAsync(email, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
     [HttpGet("payouts")]
     public async Task<ActionResult<ApiResult<IReadOnlyList<PayoutInvoiceDto>>>> Payouts(
         [FromQuery] string email, CancellationToken ct)
@@ -263,6 +273,16 @@ public class PortalController : ControllerBase
         int earningId, [FromQuery] string email, CancellationToken ct)
     {
         var result = await _payouts.AcceptAsync(email, earningId, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    public record RejectPayoutRequest(string? Reason);
+
+    [HttpPost("payouts/{earningId:int}/reject")]
+    public async Task<ActionResult<ApiResult>> RejectPayout(
+        int earningId, [FromQuery] string email, [FromBody] RejectPayoutRequest? request, CancellationToken ct)
+    {
+        var result = await _payouts.RejectAsync(email, earningId, request?.Reason, ct);
         return result.Success ? Ok(result) : BadRequest(result);
     }
 

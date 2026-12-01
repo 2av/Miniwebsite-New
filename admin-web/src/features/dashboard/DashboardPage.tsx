@@ -30,7 +30,24 @@ export function DashboardPage() {
   })
 
   if (query.isLoading) {
-    return <p className="text-sm text-slate-500">Loading the business snapshot…</p>
+    return (
+      <div className="h-full min-h-0 space-y-6 overflow-auto">
+        <div>
+          <h1 className="font-[family-name:var(--font-display)] text-3xl font-semibold tracking-tight text-slate-900">
+            Dashboard
+          </h1>
+          <div className="mt-2 h-4 w-72 animate-pulse rounded-md bg-slate-100" />
+        </div>
+        <section className="grid gap-4 xl:grid-cols-2">
+          <ActivityCard title="Latest orders" to="/all-orders" action="All orders">
+            <ActivityTable headers={['Order ID', 'User', 'Date', 'Amount', 'Payment']} rows={[]} empty="" statusColumn={4} loading />
+          </ActivityCard>
+          <ActivityCard title="Latest DB Profiles" to="/db-profile-details" action="All profiles">
+            <ActivityTable headers={['DB ID', 'Company', 'Created', 'Status']} rows={[]} empty="" statusColumn={3} loading />
+          </ActivityCard>
+        </section>
+      </div>
+    )
   }
 
   if (query.isError || !query.data) {
@@ -284,12 +301,41 @@ function ActivityTable({
   rows,
   empty,
   statusColumn,
+  loading = false,
 }: {
   headers: string[]
   rows: string[][]
   empty: string
   statusColumn: number
+  loading?: boolean
 }) {
+  if (loading) {
+    return (
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs tracking-wide text-slate-400 uppercase">
+              {headers.map((header) => (
+                <th key={header} className="px-5 py-2 font-semibold">{header}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: 5 }, (_, row) => (
+              <tr key={row} className="border-t border-slate-100">
+                {headers.map((header) => (
+                  <td key={header} className="px-5 py-3">
+                    <div className="h-4 max-w-36 animate-pulse rounded-md bg-slate-100" />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
   if (rows.length === 0) {
     return <p className="px-5 py-6 text-sm text-slate-500">{empty}</p>
   }

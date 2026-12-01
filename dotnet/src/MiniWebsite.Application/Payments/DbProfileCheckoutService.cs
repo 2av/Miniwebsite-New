@@ -33,14 +33,20 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
     private readonly IPaymentGateway _gateway;
     private readonly IWebsiteService _website;
     private readonly ILibraryEmailSender _mail;
+    private readonly IReferralEarningLookup _earnings;
 
     public DbProfileCheckoutService(
-        IApplicationDbContext db, IPaymentGateway gateway, IWebsiteService website, ILibraryEmailSender mail)
+        IApplicationDbContext db,
+        IPaymentGateway gateway,
+        IWebsiteService website,
+        ILibraryEmailSender mail,
+        IReferralEarningLookup earnings)
     {
         _db = db;
         _gateway = gateway;
         _website = website;
         _mail = mail;
+        _earnings = earnings;
     }
 
     public async Task<ApiResult<DbProfileCheckoutPageDto>> GetPageAsync(string email, int cardId, CancellationToken ct = default)
@@ -327,6 +333,8 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
         {
             var payer = await _db.Users.FirstOrDefaultAsync(u => u.Id == payerId, ct);
             if (payer != null) OnboardingAccess.MarkDbProfilePaid(payer, now);
+            await _earnings.ApplyPaidPlanEarningAsync(
+                payerId, plan?.PlanName ?? invoice.PlanName, PlanCommissionValues.CategoryDbProfile, ct);
         }
     }
 

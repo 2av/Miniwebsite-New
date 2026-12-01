@@ -56,12 +56,15 @@ public class MembershipCheckoutService : IMembershipCheckoutService
     private readonly IApplicationDbContext _db;
     private readonly IPaymentGateway _gateway;
     private readonly ILibraryEmailSender _mail;
+    private readonly IReferralEarningLookup _earnings;
 
-    public MembershipCheckoutService(IApplicationDbContext db, IPaymentGateway gateway, ILibraryEmailSender mail)
+    public MembershipCheckoutService(
+        IApplicationDbContext db, IPaymentGateway gateway, ILibraryEmailSender mail, IReferralEarningLookup earnings)
     {
         _db = db;
         _gateway = gateway;
         _mail = mail;
+        _earnings = earnings;
     }
 
     public async Task<ApiResult<MembershipCheckoutPageDto>> GetPageAsync(string email, CancellationToken ct = default)
@@ -181,6 +184,7 @@ public class MembershipCheckoutService : IMembershipCheckoutService
             invoice.PaymentStatus = "Success";
             invoice.PaymentDate = now;
             OnboardingAccess.MarkMembershipPaid(user, now);
+            await _earnings.ApplyPaidPlanEarningAsync(user.Id, plan.PlanName, PlanCommissionValues.CategoryMembership, ct);
         }
 
         await _db.SaveChangesAsync(ct);
@@ -224,6 +228,8 @@ public class MembershipCheckoutService : IMembershipCheckoutService
         invoice.PaymentDate = now;
         invoice.UpdatedAt = now;
         OnboardingAccess.MarkMembershipPaid(user, now);
+        await _earnings.ApplyPaidPlanEarningAsync(
+            user.Id, invoice.PlanName, PlanCommissionValues.CategoryMembership, ct);
         await _db.SaveChangesAsync(ct);
         await NotifyPaymentSuccessAsync(user, invoice, ct);
         return ApiResult.Ok("Payment received. Document verification is now open.");

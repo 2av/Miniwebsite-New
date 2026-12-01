@@ -37,6 +37,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { TableSkeletonRows } from '@/components/ui/table-skeleton'
 
 export function GrowWithMwPagesPage() {
   const toast = useToast()
@@ -230,13 +231,7 @@ export function GrowWithMwPagesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {listQuery.isLoading && (
-                  <TableRow>
-                    <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
-                      Loading…
-                    </TableCell>
-                  </TableRow>
-                )}
+                {listQuery.isLoading && <TableSkeletonRows columns={6} />}
                 {listQuery.isError && (
                   <TableRow>
                     <TableCell colSpan={6} className="py-10 text-center text-destructive">

@@ -269,7 +269,21 @@ public class PortalService : IPortalService
                 payout = "Pending";
 
             var commissionGst = decimal.Round(amount * 0.18m, 2, MidpointRounding.AwayFromZero);
-            var tds = decimal.Round(amount * 0.02m, 2, MidpointRounding.AwayFromZero);
+            var priorFy = re == null
+                ? 0m
+                : earnings
+                    .Where(other => other.Id != re.Id && other.Amount > 0 && other.Status != "Rejected")
+                    .Where(other =>
+                    {
+                        var saleDay = DateOnly.FromDateTime(re.ReferralDate);
+                        var (fyStart, fyEnd) = ReferralCommissionRules.FinancialYearRange(saleDay);
+                        var otherDay = DateOnly.FromDateTime(other.ReferralDate);
+                        if (otherDay < fyStart || otherDay > fyEnd) return false;
+                        return other.ReferralDate < re.ReferralDate
+                            || (other.ReferralDate == re.ReferralDate && other.Id < re.Id);
+                    })
+                    .Sum(other => other.Amount);
+            var tds = ReferralCommissionRules.TdsFor(priorFy, amount);
             var partnerInvoice = partnerInvoices
                 .Where(i => i.Id != order?.Id)
                 .OrderByDescending(i => i.Id)

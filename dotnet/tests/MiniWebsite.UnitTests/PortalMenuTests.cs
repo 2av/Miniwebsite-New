@@ -9,7 +9,7 @@ public class PortalMenuTests
     public void ShareBizzUser_matches_assigned_menu()
     {
         Assert.Equal(
-            [PortalMenu.Dashboard, PortalMenu.Referral, PortalMenu.Customers, PortalMenu.Verification, PortalMenu.Marketing],
+            [PortalMenu.Dashboard, PortalMenu.Referral, PortalMenu.Customers, PortalMenu.Verification, PortalMenu.TaxInvoice, PortalMenu.Marketing],
             PortalMenu.FeaturesFor(RolePrefixes.ShareBizzUser));
     }
 
@@ -30,7 +30,7 @@ public class PortalMenuTests
     public void Partners_share_the_partner_menu(string prefix)
     {
         Assert.Equal(
-            [PortalMenu.Dashboard, PortalMenu.Verification, PortalMenu.Referral, PortalMenu.Customers, PortalMenu.IdCard, PortalMenu.Marketing],
+            [PortalMenu.Dashboard, PortalMenu.Verification, PortalMenu.TaxInvoice, PortalMenu.Referral, PortalMenu.Customers, PortalMenu.IdCard, PortalMenu.Marketing],
             PortalMenu.FeaturesFor(prefix));
         Assert.False(PortalMenu.IsSalesDetails(prefix));
     }

@@ -272,8 +272,8 @@ public static class EmailLibraryCatalog
                 "If your verified bank or UPI details have changed, contact {{billing_email}} before the scheduled payout date. Do not send sensitive banking information in an unsecured reply.",
                 "Regards,<br>ShareBizz Billing Team"),
             "first_name,earnings_period,approved_net_amount,payout_date,payout_reference,statement_link,billing_email",
-            "Stored for editing. Not sent yet: payout is recorded immediately and there is no scheduled-payout state.",
-            sent: false),
+            "Stored for editing. Sent when final finance approval schedules the payout (CE-15).",
+            sent: true),
 
         Def(ReferralPayout, "CE-16 — Referral Payout Processed", "referral",
             "Your ShareBizz referral payout has been processed",
@@ -285,7 +285,7 @@ public static class EmailLibraryCatalog
                 "If the amount is not reflected after the applicable bank processing period, contact {{billing_email}} and quote the payment reference above.",
                 "Regards,<br>ShareBizz Billing Team"),
             "first_name,earnings_period,net_payout,payment_date,utr,destination,billing_email",
-            "Sent when an admin records a referral payout that completes the earning. Accepting an invoice in the dashboard does not send this email. Reply-To is billing.",
+            "Sent when finance records the UTR and the payout reaches Paid Successfully. Accepting the document does not send this email and does not delete an earlier payment. Reply-To is billing.",
             sent: true),
 
         Def(MembershipExpiry, "CE-17 — Membership / Subscription Expiry Reminder", "billing",

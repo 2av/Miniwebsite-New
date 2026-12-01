@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using MiniWebsite.Application.Admin.ManageReferrals;
 using MiniWebsite.Application.Admin.ManageReferrals.Dtos;
 using MiniWebsite.Application.Common.Models;
+using MiniWebsite.Application.Portal;
 using MiniWebsite.Shared.Constants;
 
 namespace MiniWebsite.Api.Controllers.V1;
@@ -13,10 +14,12 @@ namespace MiniWebsite.Api.Controllers.V1;
 public class AdminManageReferralsController : ControllerBase
 {
     private readonly IAdminManageReferralsService _service;
+    private readonly IPayoutAcceptanceService _payouts;
 
-    public AdminManageReferralsController(IAdminManageReferralsService service)
+    public AdminManageReferralsController(IAdminManageReferralsService service, IPayoutAcceptanceService payouts)
     {
         _service = service;
+        _payouts = payouts;
     }
 
     [HttpGet]
@@ -78,6 +81,51 @@ public class AdminManageReferralsController : ControllerBase
         CancellationToken ct = default)
     {
         var result = await _service.GetBankDetailsAsync(userEmail, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    public record PayoutStepRequest(string? ActorName, string? Reason);
+
+    [HttpGet("generate-invoices/preview")]
+    public async Task<ActionResult<ApiResult<GenerateInvoicePreviewDto>>> PreviewInvoices(CancellationToken ct)
+    {
+        var result = await _payouts.PreviewInvoicesAsync(ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    public record GenerateInvoicesRequest(IReadOnlyList<int>? ReferralIds);
+
+    [HttpPost("generate-invoices")]
+    public Task<ActionResult<ApiResult>> GenerateInvoices([FromBody] GenerateInvoicesRequest? request, CancellationToken ct) =>
+        Step(_payouts.GenerateInvoicesAsync(User.Identity?.Name, request?.ReferralIds, ct));
+
+    [HttpPost("{referralId:int}/approve-invoice")]
+    public Task<ActionResult<ApiResult>> ApproveInvoice(int referralId, CancellationToken ct) =>
+        Step(_payouts.ApproveReferralPeriodAsync(referralId, User.Identity?.Name, ct));
+
+    [HttpPost("payouts/{invoiceId:int}/internal-approval")]
+    public Task<ActionResult<ApiResult>> InternalApproval(int invoiceId, [FromBody] PayoutStepRequest? request, CancellationToken ct) =>
+        Step(_payouts.ApproveInternallyAsync(invoiceId, request?.ActorName, ct));
+
+    [HttpPost("payouts/{invoiceId:int}/final-approval")]
+    public Task<ActionResult<ApiResult>> FinalApproval(int invoiceId, [FromBody] PayoutStepRequest? request, CancellationToken ct) =>
+        Step(_payouts.ApproveFinallyAsync(invoiceId, request?.ActorName, ct));
+
+    [HttpPost("payouts/{invoiceId:int}/correction-ready")]
+    public Task<ActionResult<ApiResult>> CorrectionReady(int invoiceId, [FromBody] PayoutStepRequest? request, CancellationToken ct) =>
+        Step(_payouts.MarkCorrectionReadyAsync(invoiceId, request?.ActorName, ct));
+
+    [HttpPost("payouts/{invoiceId:int}/payment-failed")]
+    public Task<ActionResult<ApiResult>> PaymentFailed(int invoiceId, [FromBody] PayoutStepRequest? request, CancellationToken ct) =>
+        Step(_payouts.MarkPaymentFailedAsync(invoiceId, request?.ActorName, request?.Reason, ct));
+
+    [HttpPost("payouts/{invoiceId:int}/retry")]
+    public Task<ActionResult<ApiResult>> RetryPayment(int invoiceId, [FromBody] PayoutStepRequest? request, CancellationToken ct) =>
+        Step(_payouts.RetryPaymentAsync(invoiceId, request?.ActorName, ct));
+
+    private async Task<ActionResult<ApiResult>> Step(Task<ApiResult> call)
+    {
+        var result = await call;
         return result.Success ? Ok(result) : BadRequest(result);
     }
 }

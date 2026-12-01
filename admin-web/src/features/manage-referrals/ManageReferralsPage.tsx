@@ -41,6 +41,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { TableSkeleton, TableSkeletonRows } from '@/components/ui/table-skeleton'
 import { Textarea } from '@/components/ui/textarea'
 
 function formatDate(value?: string | null) {
@@ -312,13 +313,7 @@ export function ManageReferralsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {listQuery.isLoading && (
-                  <TableRow>
-                    <TableCell colSpan={COLUMNS.length} className="py-10 text-center text-muted-foreground">
-                      Loading…
-                    </TableCell>
-                  </TableRow>
-                )}
+                {listQuery.isLoading && <TableSkeletonRows columns={COLUMNS.length} />}
                 {listQuery.isError && (
                   <TableRow>
                     <TableCell colSpan={COLUMNS.length} className="py-10 text-center text-destructive">
@@ -380,7 +375,7 @@ export function ManageReferralsPage() {
             <DialogTitle>Dashboard — {dashboardEmail ?? ''}</DialogTitle>
             <DialogDescription>ShareBizz profiles for this user.</DialogDescription>
           </DialogHeader>
-          {dashboardQuery.isLoading && <p className="text-muted-foreground">Loading…</p>}
+          {dashboardQuery.isLoading && <TableSkeleton columns={6} rows={4} />}
           {dashboardQuery.isError && <p className="text-destructive">{(dashboardQuery.error as Error).message}</p>}
           {dashboardQuery.data && (
             dashboardQuery.data.websites.length === 0 ? (
@@ -454,7 +449,13 @@ export function ManageReferralsPage() {
             <DialogTitle>Bank Details</DialogTitle>
             <DialogDescription>{bankEmail}</DialogDescription>
           </DialogHeader>
-          {bankQuery.isLoading && <p className="py-4 text-muted-foreground">Loading…</p>}
+          {bankQuery.isLoading && (
+            <div className="grid gap-3 py-2">
+              {Array.from({ length: 6 }, (_, row) => (
+                <div key={row} className="h-9 animate-pulse rounded-md bg-muted" />
+              ))}
+            </div>
+          )}
           {bankQuery.isError && (
             <p className="py-4 text-destructive">{(bankQuery.error as Error).message}</p>
           )}
@@ -558,10 +559,10 @@ export function ManageReferralsPage() {
             <DialogDescription>
               {historyQuery.data
                 ? `${historyQuery.data.referrerName} → ${historyQuery.data.referredName} · ${formatMoney(historyQuery.data.referralAmount)}`
-                : 'Loading…'}
+                : 'Payouts for this commission.'}
             </DialogDescription>
           </DialogHeader>
-          {historyQuery.isLoading && <p className="py-4 text-muted-foreground">Loading…</p>}
+          {historyQuery.isLoading && <TableSkeleton columns={6} rows={4} />}
           {historyQuery.isError && (
             <p className="py-4 text-destructive">{(historyQuery.error as Error).message}</p>
           )}

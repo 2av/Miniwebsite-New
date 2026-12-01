@@ -8,6 +8,7 @@ import { FranchiseesPage } from '@/features/franchisees/FranchiseesPage'
 import { AllOrdersPage } from '@/features/all-orders/AllOrdersPage'
 import { ManageReferralsPage } from '@/features/manage-referrals/ManageReferralsPage'
 import { ReferralCommissionsPage } from '@/features/referral-commissions/ReferralCommissionsPage'
+import { InvoicePayoutsPage } from '@/features/invoice-payouts/InvoicePayoutsPage'
 import { CouponsPage } from '@/features/coupons/CouponsPage'
 import { ManagePricingPage } from '@/features/manage-pricing/ManagePricingPage'
 import { PlanCommissionsPage } from '@/features/plan-commissions/PlanCommissionsPage'
@@ -59,6 +60,7 @@ export function AppRouter() {
         <Route path="all-orders" element={<AllOrdersPage />} />
         <Route path="manage-referrals" element={<ManageReferralsPage />} />
         <Route path="referral-commissions" element={<ReferralCommissionsPage />} />
+        <Route path="invoice-payouts" element={<InvoicePayoutsPage />} />
         <Route path="referrals-management" element={<Navigate to="/referral-commissions" replace />} />
         <Route path="coupons" element={<CouponsPage />} />
         <Route path="manage-deals" element={<Navigate to="/coupons" replace />} />

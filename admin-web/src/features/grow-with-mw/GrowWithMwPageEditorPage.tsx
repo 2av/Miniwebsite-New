@@ -33,6 +33,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { TableSkeleton } from '@/components/ui/table-skeleton'
 import { Textarea } from '@/components/ui/textarea'
 
 export function GrowWithMwPageEditorPage() {
@@ -155,7 +156,7 @@ export function GrowWithMwPageEditorPage() {
   }
 
   if (!isNew && pageQuery.isLoading) {
-    return <p className="text-muted-foreground">Loading page…</p>
+    return <TableSkeleton columns={4} rows={6} />
   }
 
   if (!isNew && pageQuery.isError) {

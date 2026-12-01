@@ -14,18 +14,19 @@ public static class PortalMenu
     public const string Referral = "referral";
     public const string Sales = "sales";
     public const string Verification = "verification";
+    public const string TaxInvoice = "tax-invoice";
     public const string Customers = "customers";
     public const string Marketing = "marketing";
     public const string IdCard = "id-card";
 
     private static readonly string[] ShareBizzUser =
-        [Dashboard, Referral, Customers, Verification, Marketing];
+        [Dashboard, Referral, Customers, Verification, TaxInvoice, Marketing];
 
     /// <summary>ShareBizz Profile User — additional items are not assigned yet.</summary>
     private static readonly string[] ProfileUser = [Dashboard];
 
     private static readonly string[] Partner =
-        [Dashboard, Verification, Referral, Customers, IdCard, Marketing];
+        [Dashboard, Verification, TaxInvoice, Referral, Customers, IdCard, Marketing];
 
     private static readonly string[] FieldSalesTeamMenu =
         [Dashboard, Sales, Customers, IdCard, Marketing];

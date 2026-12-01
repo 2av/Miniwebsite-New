@@ -59,6 +59,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { TableSkeleton, TableSkeletonRows } from '@/components/ui/table-skeleton'
 
 type FormState = {
   firstName: string
@@ -470,13 +471,7 @@ function SalesChannelPartnerPage({ partner }: { partner: SalesChannelPartnerType
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {listQuery.isLoading && (
-                  <TableRow>
-                    <TableCell colSpan={columns.length} className="py-10 text-center text-muted-foreground">
-                      Loading…
-                    </TableCell>
-                  </TableRow>
-                )}
+                {listQuery.isLoading && <TableSkeletonRows columns={columns.length} />}
                 {listQuery.isError && (
                   <TableRow>
                     <TableCell colSpan={columns.length} className="py-10 text-center text-destructive">
@@ -715,7 +710,7 @@ function SalesChannelPartnerPage({ partner }: { partner: SalesChannelPartnerType
             <DialogTitle>Dashboard — {dashboardEmail ?? ''}</DialogTitle>
             <DialogDescription>ShareBizz profiles for this partner.</DialogDescription>
           </DialogHeader>
-          {dashboardQuery.isLoading && <p className="text-muted-foreground">Loading…</p>}
+          {dashboardQuery.isLoading && <TableSkeleton columns={6} rows={4} />}
           {dashboardQuery.isError && <p className="text-destructive">{(dashboardQuery.error as Error).message}</p>}
           {dashboardQuery.data && (
             dashboardQuery.data.websites.length === 0 ? (
@@ -753,7 +748,7 @@ function SalesChannelPartnerPage({ partner }: { partner: SalesChannelPartnerType
             <DialogTitle>Commission — {referralEmail ?? ''}</DialogTitle>
             <DialogDescription>Referral earnings for this partner.</DialogDescription>
           </DialogHeader>
-          {referralQuery.isLoading && <p className="text-muted-foreground">Loading…</p>}
+          {referralQuery.isLoading && <TableSkeleton columns={4} rows={4} />}
           {referralQuery.isError && <p className="text-destructive">{(referralQuery.error as Error).message}</p>}
           {referralQuery.data && (
             <div className="space-y-3">

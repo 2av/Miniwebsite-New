@@ -1,6 +1,10 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <EmbeddedResource Include="Admin\Invoices\sharebizz-logo.png" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\MiniWebsite.Domain\MiniWebsite.Domain.csproj" />
     <ProjectReference Include="..\MiniWebsite.Shared\MiniWebsite.Shared.csproj" />
   </ItemGroup>
