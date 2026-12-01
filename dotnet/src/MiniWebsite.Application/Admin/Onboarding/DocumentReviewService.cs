@@ -37,14 +37,56 @@ public record VerificationReviewDetailsDto(
     string? SubmittedAtDisplay,
     IReadOnlyList<VerificationHistoryItemDto> History);
 
+public record DocumentReviewTypeDto(string Prefix, string Label);
+
+public record DocumentReviewRowDto(
+    int UserId,
+    string UserCode,
+    string Name,
+    string Email,
+    string? Phone,
+    string Type,
+    string TypePrefix,
+    string DocumentStatus,
+    string DocumentStatusTone,
+    string? SubmittedAtDisplay,
+    string? PanNumber,
+    string? PanFullName,
+    string? GstNumber);
+
+public record DocumentReviewPageDto(
+    IReadOnlyList<DocumentReviewRowDto> Rows,
+    int TotalCount,
+    int Page,
+    int PageSize,
+    IReadOnlyList<DocumentReviewTypeDto> Types);
+
+public class DocumentReviewQuery
+{
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 10;
+    public string? Search { get; set; }
+    /// <summary><c>not-approved</c> (default), <c>all</c>, or a document status label.</summary>
+    public string? Status { get; set; }
+    /// <summary>Role prefix, or empty for every type.</summary>
+    public string? Type { get; set; }
+}
+
 public interface IDocumentReviewService
 {
+    Task<ApiResult<DocumentReviewPageDto>> ListAsync(DocumentReviewQuery query, CancellationToken ct = default);
     Task<ApiResult<VerificationReviewDetailsDto>> GetAsync(int userId, CancellationToken ct = default);
     Task<ApiResult> ReviewAsync(int userId, string reviewerEmail, ReviewDocumentsRequest request, CancellationToken ct = default);
 }
 
 public class DocumentReviewService : IDocumentReviewService
 {
+    private static readonly string[] ApprovedStatuses = ["approved", "verified"];
+    private static readonly string[] SubmittedStatuses = ["submitted", "pending review"];
+    private static readonly string[] UnderReviewStatuses = ["under review"];
+    private static readonly string[] CorrectionStatuses = ["resubmission", "resubmission required", "resubmit", "correction required"];
+    private static readonly string[] RejectedStatuses = ["rejected"];
+
     private readonly IApplicationDbContext _db;
     private readonly ILibraryEmailSender _mail;
 
@@ -52,6 +94,93 @@ public class DocumentReviewService : IDocumentReviewService
     {
         _db = db;
         _mail = mail;
+    }
+
+    public async Task<ApiResult<DocumentReviewPageDto>> ListAsync(DocumentReviewQuery query, CancellationToken ct = default)
+    {
+        query.Page = query.Page < 1 ? 1 : query.Page;
+        query.PageSize = query.PageSize is < 1 or > 100 ? 10 : query.PageSize;
+
+        try
+        {
+            var users = _db.Users.AsNoTracking()
+                .Where(u => u.AssignedRole == null || u.AssignedRole.Prefix != RolePrefixes.Administrator);
+            users = ApplySearch(users, query.Search);
+            users = ApplyType(users, query.Type);
+            users = ApplyStatus(users, query.Status);
+
+            var total = await users.CountAsync(ct);
+            var page = await users
+                .OrderByDescending(u => _db.FranchiseVerifications
+                    .Where(v => v.UserId == u.Id)
+                    .Max(v => (DateTime?)v.SubmittedAt))
+                .ThenByDescending(u => u.Id)
+                .Skip((query.Page - 1) * query.PageSize)
+                .Take(query.PageSize)
+                .Select(u => new
+                {
+                    u.Id,
+                    u.UserCode,
+                    u.FirstName,
+                    u.LastName,
+                    u.Email,
+                    u.Phone,
+                    Type = u.AssignedRole != null ? u.AssignedRole.RoleName : "",
+                    Prefix = u.AssignedRole != null ? u.AssignedRole.Prefix : "",
+                    GstNumber = u.Address.Gst,
+                })
+                .ToListAsync(ct);
+
+            var ids = page.Select(u => u.Id).ToList();
+            var verifications = ids.Count == 0
+                ? []
+                : await _db.FranchiseVerifications.AsNoTracking()
+                    .Where(v => ids.Contains(v.UserId))
+                    .Select(v => new { v.UserId, v.Status, v.SubmittedAt, v.PanNumber, v.PanFullName })
+                    .ToListAsync(ct);
+            var verificationByUser = verifications
+                .GroupBy(v => v.UserId)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(v => v.SubmittedAt).First());
+
+            var roles = await _db.Roles.AsNoTracking()
+                .Where(r => r.Prefix != null && r.Prefix != RolePrefixes.Administrator)
+                .OrderBy(r => r.RoleName)
+                .Select(r => new { r.Prefix, r.RoleName })
+                .ToListAsync(ct);
+            var types = roles
+                .GroupBy(r => (r.Prefix ?? "").Trim().ToUpperInvariant())
+                .Where(g => g.Key.Length > 0)
+                .Select(g => new DocumentReviewTypeDto(g.Key, g.First().RoleName))
+                .ToList();
+
+            var rows = page.Select(u =>
+            {
+                verificationByUser.TryGetValue(u.Id, out var verification);
+                var (label, tone) = MapDocumentStatus(verification?.Status);
+                var submitted = VerificationHistory.Format(verification?.SubmittedAt);
+                return new DocumentReviewRowDto(
+                    u.Id,
+                    UserCodeGenerator.FormatDisplay(u.UserCode),
+                    $"{u.FirstName} {u.LastName}".Trim(),
+                    u.Email,
+                    u.Phone,
+                    string.IsNullOrWhiteSpace(u.Type) ? "SB User" : u.Type,
+                    (u.Prefix ?? "").Trim().ToUpperInvariant(),
+                    label,
+                    tone,
+                    string.IsNullOrWhiteSpace(submitted) ? null : submitted,
+                    verification?.PanNumber,
+                    verification?.PanFullName,
+                    u.GstNumber);
+            }).ToList();
+
+            return ApiResult<DocumentReviewPageDto>.Ok(new DocumentReviewPageDto(
+                rows, total, query.Page, query.PageSize, types));
+        }
+        catch (Exception ex)
+        {
+            return ApiResult<DocumentReviewPageDto>.Fail("Unable to load document reviews: " + ex.Message);
+        }
     }
 
     public async Task<ApiResult<VerificationReviewDetailsDto>> GetAsync(int userId, CancellationToken ct = default)
@@ -138,6 +267,89 @@ public class DocumentReviewService : IDocumentReviewService
         await _db.SaveChangesAsync(ct);
         await NotifyDocumentDecisionAsync(user, row, DecisionLabel(decision), now, ct);
         return ApiResult.Ok("Verification updated to " + DecisionLabel(decision) + ".");
+    }
+
+    private IQueryable<User> ApplySearch(IQueryable<User> query, string? search)
+    {
+        var term = (search ?? "").Trim();
+        if (term.Length == 0) return query;
+        var compact = term.Replace(" ", "");
+        return query.Where(u =>
+            u.Email.Contains(term)
+            || (u.FirstName + " " + u.LastName).Contains(term)
+            || u.UserCode.Contains(compact)
+            || (u.Phone != null && u.Phone.Contains(term))
+            || (u.Address.Gst != null && u.Address.Gst.Contains(term))
+            || _db.FranchiseVerifications.Any(v => v.UserId == u.Id && v.PanNumber != null && v.PanNumber.Contains(term)));
+    }
+
+    private static IQueryable<User> ApplyType(IQueryable<User> query, string? type)
+    {
+        var prefix = (type ?? "").Trim().ToUpperInvariant();
+        if (prefix.Length == 0 || prefix == "ALL") return query;
+        return query.Where(u => u.AssignedRole != null
+            && u.AssignedRole.Prefix != null
+            && u.AssignedRole.Prefix.ToUpper() == prefix);
+    }
+
+    private IQueryable<User> ApplyStatus(IQueryable<User> query, string? status)
+    {
+        var key = (status ?? "").Trim().ToLowerInvariant();
+        if (key is "all") return query;
+        if (key is "" or "not-approved" or "not approved")
+        {
+            return query.Where(u => _db.FranchiseVerifications.Any(v =>
+                v.UserId == u.Id && v.Status != null && (
+                    SubmittedStatuses.Contains(v.Status.ToLower())
+                    || UnderReviewStatuses.Contains(v.Status.ToLower())
+                    || CorrectionStatuses.Contains(v.Status.ToLower())
+                    || RejectedStatuses.Contains(v.Status.ToLower()))));
+        }
+
+        if (key is "not submitted")
+        {
+            return query.Where(u => !_db.FranchiseVerifications.Any(v =>
+                v.UserId == u.Id && v.Status != null && (
+                    SubmittedStatuses.Contains(v.Status.ToLower())
+                    || UnderReviewStatuses.Contains(v.Status.ToLower())
+                    || ApprovedStatuses.Contains(v.Status.ToLower())
+                    || CorrectionStatuses.Contains(v.Status.ToLower())
+                    || RejectedStatuses.Contains(v.Status.ToLower()))));
+        }
+
+        var stored = key switch
+        {
+            "submitted for verification" => SubmittedStatuses,
+            "under review" => UnderReviewStatuses,
+            "approved" => ApprovedStatuses,
+            "correction required" => CorrectionStatuses,
+            "rejected" => RejectedStatuses,
+            _ => null,
+        };
+        if (stored == null) return query;
+        return query.Where(u => _db.FranchiseVerifications.Any(v =>
+            v.UserId == u.Id && v.Status != null && stored.Contains(v.Status.ToLower())));
+    }
+
+    private static (string Label, string Tone) MapDocumentStatus(string? status) 
+    {
+        var label = (status ?? "").Trim().ToLowerInvariant() switch
+        {
+            "submitted" or "pending review" => "Submitted for Verification",
+            "under review" => "Under Review",
+            "approved" or "verified" => "Approved",
+            "resubmission" or "resubmission required" or "resubmit" or "correction required" => "Correction Required",
+            "rejected" => "Rejected",
+            _ => "Not Submitted",
+        };
+        var tone = label switch
+        {
+            "Approved" => "ok",
+            "Rejected" => "danger",
+            "Submitted for Verification" or "Under Review" or "Correction Required" => "warn",
+            _ => "neutral",
+        };
+        return (label, tone);
     }
 
     private static bool HasSubmission(FranchiseVerification? row) =>

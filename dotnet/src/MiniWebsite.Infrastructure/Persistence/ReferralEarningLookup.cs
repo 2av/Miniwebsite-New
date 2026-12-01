@@ -53,8 +53,33 @@ public class ReferralEarningLookup : IReferralEarningLookup
         if (earning?.ReferrerUserId is not int referrerId) return;
 
         var amount = await EarningForPlanAsync(referrerId, planName, planCategory, ct);
-        if (amount <= 0 || earning.Amount == amount) return;
-        earning.Amount = amount;
+        var net = NetAfterPartnerDiscount(amount, earning.PartnerDiscount);
+        if (amount <= 0 || earning.Amount == net) return;
+        earning.Amount = net;
+    }
+
+    public async Task<decimal> CheckoutPartnerDiscountAsync(
+        int referredUserId, string? planName, string? planCategory, decimal offeredPrice, CancellationToken ct = default)
+    {
+        if (referredUserId <= 0 || offeredPrice <= 0) return 0m;
+        var earning = await _db.ReferralEarnings.AsNoTracking().FirstOrDefaultAsync(e =>
+            e.ReferredUserId == referredUserId
+            && e.Status != "Rejected"
+            && e.PartnerDiscount > 0, ct);
+        if (earning?.ReferrerUserId is not int referrerId) return 0m;
+
+        var planEarning = await EarningForPlanAsync(referrerId, planName ?? "", planCategory, ct);
+        if (planEarning <= 0) return 0m;
+        var discount = earning.PartnerDiscount;
+        if (discount > planEarning) discount = planEarning;
+        if (discount > offeredPrice) discount = offeredPrice;
+        return decimal.Round(discount, 2, MidpointRounding.AwayFromZero);
+    }
+
+    private static decimal NetAfterPartnerDiscount(decimal commission, decimal partnerDiscount)
+    {
+        var net = commission - partnerDiscount;
+        return net < 0 ? 0 : net;
     }
 
     public async Task<string?> PriceOpenPaidEarningsAsync(CancellationToken ct = default)
@@ -116,9 +141,11 @@ public class ReferralEarningLookup : IReferralEarningLookup
                 : commissions.FirstOrDefault(c => c.RoleId == referrer.RoleId && c.PricingPlanId == plan.Id);
             if (rate is { EarningAmount: > 0 })
             {
-                if (earning.Amount != rate.EarningAmount)
+                var net = rate.EarningAmount - earning.PartnerDiscount;
+                if (net < 0) net = 0;
+                if (earning.Amount != net)
                 {
-                    earning.Amount = rate.EarningAmount;
+                    earning.Amount = net;
                     changed = true;
                 }
             }

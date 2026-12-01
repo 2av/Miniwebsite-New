@@ -3,6 +3,7 @@ import { History, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import {
   fetchInvoicePayouts,
+  approvePostponedInvoice,
   recordInvoicePayoutPayment,
   resendInvoicePayout,
   scheduleInvoicePayout,
@@ -142,6 +143,7 @@ export function InvoicePayoutsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Invoice ID</TableHead>
+                  <TableHead>Bill Cycle Date</TableHead>
                   <TableHead>User ID</TableHead>
                   <TableHead>User Email</TableHead>
                   <TableHead className="text-right">Total Order Inv.</TableHead>
@@ -154,17 +156,17 @@ export function InvoicePayoutsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {listQuery.isLoading && <TableSkeletonRows columns={10} />}
+                {listQuery.isLoading && <TableSkeletonRows columns={11} />}
                 {listQuery.isError && (
                   <TableRow>
-                    <TableCell colSpan={10} className="py-10 text-center text-destructive">
+                    <TableCell colSpan={11} className="py-10 text-center text-destructive">
                       {(listQuery.error as Error).message}
                     </TableCell>
                   </TableRow>
                 )}
                 {!listQuery.isLoading && !listQuery.isError && rows.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={10} className="py-10 text-center text-muted-foreground">
+                    <TableCell colSpan={11} className="py-10 text-center text-muted-foreground">
                       No generated invoices yet. They appear here after Generate Invoice on Referral Commissions.
                     </TableCell>
                   </TableRow>
@@ -172,6 +174,7 @@ export function InvoicePayoutsPage() {
                 {rows.map((row) => (
                   <TableRow key={row.invoiceId}>
                     <TableCell className="whitespace-nowrap font-medium">{row.invoiceNumber}</TableCell>
+                    <TableCell className="whitespace-nowrap">{text(row.billCycleDate)}</TableCell>
                     <TableCell className="whitespace-nowrap">{row.userId}</TableCell>
                     <TableCell className="break-all">{row.userEmail}</TableCell>
                     <TableCell className="text-right whitespace-nowrap">{formatMoney(row.totalOrderAmount)}</TableCell>
@@ -274,6 +277,14 @@ export function InvoicePayoutsPage() {
                 <h2 className="font-medium">Any Comment</h2>
                 <div>{text(paymentRow.payment.comment)}</div>
               </section>
+              {paymentRow.canApprovePostponed && (
+                <Button
+                  disabled={action.isPending}
+                  onClick={() => action.mutate(() => approvePostponedInvoice(paymentRow.invoiceId))}
+                >
+                  Approve for next cycle
+                </Button>
+              )}
               {paymentRow.canResend && (
                 <Button
                   disabled={action.isPending}

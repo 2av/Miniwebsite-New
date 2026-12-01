@@ -29,6 +29,7 @@ import {
   FileText,
   Receipt,
   Files,
+  FileSearch,
   Mail,
   Network,
   Search,
@@ -99,6 +100,7 @@ const nav: NavNode[] = [
   { kind: 'link', to: '/sb-user-details', label: 'SB User Details', icon: Users },
   { kind: 'link', to: '/db-profile-details', label: 'DB Profile Details', icon: Globe2 },
   { kind: 'link', to: '/files', label: 'Files', icon: Files },
+  { kind: 'link', to: '/document-review', label: 'Document Review', icon: FileSearch },
   
   {
     kind: 'group',

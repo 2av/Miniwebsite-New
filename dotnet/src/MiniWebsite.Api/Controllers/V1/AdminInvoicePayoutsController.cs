@@ -39,6 +39,13 @@ public class AdminInvoicePayoutsController : ControllerBase
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
+    [HttpPost("{invoiceId:int}/approve-cycle")]
+    public async Task<ActionResult<ApiResult>> ApproveCycle(int invoiceId, CancellationToken ct)
+    {
+        var result = await _payouts.ApprovePostponedCycleAsync(invoiceId, User.Identity?.Name, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
     [HttpPost("{invoiceId:int}/schedule")]
     public async Task<ActionResult<ApiResult>> Schedule(int invoiceId, CancellationToken ct)
     {

@@ -33,6 +33,8 @@ public class PayoutWorkflowTests
         var early = ReferralCommissionRules.ForSale(new DateOnly(2026, 4, 11));
         Assert.Equal(new DateOnly(2026, 5, 5), early.PayoutDate);
         Assert.Equal(ReferralCommissionRules.ForSale(new DateOnly(2026, 4, 26)).Key, ReferralCommissionRules.Next(early).Key);
+        Assert.Equal("11 Apr 2026 – 25 Apr 2026", early.BillCycleDate);
+        Assert.Equal("26 Apr 2026 – 10 May 2026", ReferralCommissionRules.Next(early).BillCycleDate);
 
         var late = ReferralCommissionRules.ForSale(new DateOnly(2026, 4, 26));
         Assert.Equal(new DateOnly(2026, 5, 21), late.PayoutDate);

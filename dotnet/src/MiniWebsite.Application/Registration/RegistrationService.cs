@@ -52,7 +52,7 @@ public class RegistrationService : IRegistrationService
     }
 
     public Task<ApiResult<RegistrationStartedResponse>> StartCustomerAsync(CustomerRegisterRequest request, string? clientIp, CancellationToken ct = default) =>
-        StartAsync(RoleCustomer, request.FirstName, request.LastName, request.Email, request.Phone, request.Password, request.State, request.ReferralCode, ct);
+        StartAsync(RoleCustomer, request.FirstName, request.LastName, request.Email, request.Phone, request.Password, request.State, request.ReferralCode, ct, request.OfferCode);
 
     public Task<ApiResult<RegistrationStartedResponse>> StartFranchiseeAsync(FranchiseeRegisterRequest request, CancellationToken ct = default) =>
         StartAsync(RoleFranchisee, request.FirstName, request.LastName, request.Email, request.Phone, request.Password, state: null, request.ReferralCode, ct);
@@ -115,6 +115,8 @@ public class RegistrationService : IRegistrationService
         {
             var referrerId = pending.ReferrerUserId ?? await FindUserIdAsync(pending.ReferrerEmail, ct);
             var amount = await _earnings.GetSignupEarningAsync(referrerId, PlanCommissionValues.CategoryDbProfile, ct);
+            var partnerDiscount = await PartnerDiscountAsync(pending.OfferCode, amount, ct);
+            if (partnerDiscount > amount) partnerDiscount = amount;
             _db.ReferralEarnings.Add(new ReferralEarning
             {
                 ReferrerUserId = referrerId,
@@ -122,8 +124,9 @@ public class RegistrationService : IRegistrationService
                 ReferrerEmail = pending.ReferrerEmail,
                 ReferredEmail = pending.Email,
                 ReferralDate = AppClock.Now,
+                PartnerDiscount = partnerDiscount,
+                Amount = amount - partnerDiscount,
                 Status = "Pending",
-                Amount = amount,
                 IsCollaboration = "NO"
             });
             await _db.SaveChangesAsync(ct);
@@ -227,7 +230,8 @@ public class RegistrationService : IRegistrationService
     }
 
     private async Task<ApiResult<RegistrationStartedResponse>> StartAsync(
-        string role, string firstName, string? lastName, string email, string phone, string password, string? state, string? referralCode, CancellationToken ct)
+        string role, string firstName, string? lastName, string email, string phone, string password, string? state, string? referralCode, CancellationToken ct,
+        string? offerCode = null)
     {
         email = email.Trim().ToLowerInvariant();
         phone = phone.Trim();
@@ -240,6 +244,15 @@ public class RegistrationService : IRegistrationService
             return ApiResult<RegistrationStartedResponse>.Fail(uniqueness);
 
         var (referrerEmail, referrerId) = await ResolveReferrerAsync(referralCode, ct);
+        var offer = await ResolveOfferAsync(offerCode, email, referrerId, ct);
+        if (offer.Error != null)
+            return ApiResult<RegistrationStartedResponse>.Fail(offer.Error);
+        if (offer.Offer != null)
+        {
+            referrerId = offer.Offer.ReferrerUserId;
+            var referrer = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == referrerId, ct);
+            referrerEmail = referrer?.Email ?? referrerEmail;
+        }
         var otp = RandomNumberGenerator.GetInt32(100000, 999999).ToString();
         var hash = _passwordHasher.Hash(password);
 
@@ -265,6 +278,7 @@ public class RegistrationService : IRegistrationService
             IssuedPassword = password,
             ReferrerEmail = referrerEmail,
             ReferrerUserId = referrerId,
+            OfferCode = offer.Offer?.Code,
             Otp = otp,
             ExpiresAt = DateTime.UtcNow.AddMinutes(10),
             CreatedAt = AppClock.Now,
@@ -358,6 +372,33 @@ public class RegistrationService : IRegistrationService
             return $"This mobile number is already registered as a {RoleLabel(byPhone.LoginRole)}. Please use a different mobile number.";
 
         return null;
+    }
+
+    private async Task<(ReferralOffer? Offer, string? Error)> ResolveOfferAsync(
+        string? offerCode, string email, int? referrerId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(offerCode)) return (null, null);
+        var code = offerCode.Trim().ToUpperInvariant();
+        var offer = await _db.ReferralOffers.AsNoTracking().FirstOrDefaultAsync(o => o.Code == code, ct);
+        if (offer == null) return (null, "This discount link is not valid.");
+        if (referrerId is int id && id != offer.ReferrerUserId)
+            return (null, "This discount link does not match the referral code.");
+        if (!string.IsNullOrWhiteSpace(offer.RecipientEmail)
+            && !string.Equals(offer.RecipientEmail, email, StringComparison.OrdinalIgnoreCase))
+            return (null, "This registration link was sent to a different email address.");
+        return (offer, null);
+    }
+
+    private async Task<decimal> PartnerDiscountAsync(string? offerCode, decimal commission, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(offerCode) || commission <= 0) return 0m;
+        var code = offerCode.Trim().ToUpperInvariant();
+        var amount = await _db.ReferralOffers.AsNoTracking()
+            .Where(o => o.Code == code)
+            .Select(o => (decimal?)o.DiscountAmount)
+            .FirstOrDefaultAsync(ct) ?? 0m;
+        if (amount < 0) return 0m;
+        return amount > commission ? commission : amount;
     }
 
     private async Task<(string? Email, int? Id)> ResolveReferrerAsync(string? referralCode, CancellationToken ct)

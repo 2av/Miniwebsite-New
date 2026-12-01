@@ -19,6 +19,9 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
     /// <summary>Company GST is registered in Haryana (06). Same-state bills split CGST and SGST.</summary>
     public const string SellerState = "Haryana";
 
+    /// <summary>Optional pair of personalised QR stands, priced before GST.</summary>
+    public const decimal QrStandPrice = 50m;
+
     private const decimal CgstRate = 0.09m;
     private const decimal SgstRate = 0.09m;
     private const decimal IgstRate = 0.18m;
@@ -121,21 +124,21 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
                 pendingComment = EncodePending(request.CompName, request.DisplayName);
         }
 
-        if (priced.Data.Quote.FinalTotal <= 0)
+        var quote = request.IncludeQrStand ? WithQrStand(priced.Data.Quote) : priced.Data.Quote;
+        if (quote.FinalTotal <= 0)
             return ApiResult<DbProfileCheckoutResultDto>.Fail("This plan does not have a payable amount.");
 
         var gatewayReady = _gateway.IsConfigured;
         CreatePaymentOrderResult order;
         try
         {
-            order = await _gateway.CreateOrderAsync(priced.Data.Quote.FinalTotal, $"dbp-{reserved?.Id ?? 0}", ct);
+            order = await _gateway.CreateOrderAsync(quote.FinalTotal, $"dbp-{reserved?.Id ?? 0}", ct);
         }
         catch (Exception ex)
         {
             return ApiResult<DbProfileCheckoutResultDto>.Fail(ex.Message);
         }
 
-        var quote = priced.Data.Quote;
         var plan = priced.Data.Plan;
         var user = priced.Data.User;
         var now = AppClock.Now;
@@ -185,7 +188,9 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
             RazorpaySignature = gatewayReady ? "" : "bypass",
             PaymentStatus = gatewayReady ? "Pending" : "Success",
             ServiceName = PlanCommissionValues.CategoryDbProfile,
-            ServiceDescription = plan.PlanName,
+            ServiceDescription = request.IncludeQrStand
+                ? plan.PlanName + " + 2 Personalised QR Stands"
+                : plan.PlanName,
             HsnSacCode = "998313",
             Quantity = 1,
             PaymentType = PlanCommissionValues.CategoryDbProfile,
@@ -354,9 +359,11 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
 
             var openPromo = await PromoDiscountAsync(payer, openPlan.OfferedPrice, promoCode, ct);
             if (!openPromo.Success) return ApiResult<Priced>.Fail(openPromo.Message ?? "Unable to apply this promo code.");
+            var openPartner = await _earnings.CheckoutPartnerDiscountAsync(
+                payer.Id, openPlan.PlanName, openPlan.PlanCategory, openPlan.OfferedPrice, ct);
 
             return ApiResult<Priced>.Ok(new Priced(
-                payer, null, openPlan, BuildQuote(openPlan.OriginalPrice, openPlan.OfferedPrice, openPromo.Data, state), openPromo.Data));
+                payer, null, openPlan, BuildQuote(openPlan.OriginalPrice, openPlan.OfferedPrice, openPromo.Data, openPartner, state), openPromo.Data));
         }
 
         var loaded = await LoadOwnedCardAsync(email, cardId, ct);
@@ -372,8 +379,10 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
 
         var promo = await PromoDiscountAsync(loaded.Data.User, plan.OfferedPrice, promoCode, ct);
         if (!promo.Success) return ApiResult<Priced>.Fail(promo.Message ?? "Unable to apply this promo code.");
+        var partner = await _earnings.CheckoutPartnerDiscountAsync(
+            loaded.Data.User.Id, plan.PlanName, plan.PlanCategory, plan.OfferedPrice, ct);
 
-        var quote = BuildQuote(plan.OriginalPrice, plan.OfferedPrice, promo.Data, state);
+        var quote = BuildQuote(plan.OriginalPrice, plan.OfferedPrice, promo.Data, partner, state);
         return ApiResult<Priced>.Ok(new Priced(loaded.Data.User, loaded.Data.Card, plan, quote, promo.Data));
     }
 
@@ -451,6 +460,9 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
             .FirstOrDefaultAsync(c => c.CouponCode.ToLower() == code.ToLower(), ct);
         if (coupon == null) return ApiResult<decimal>.Fail("Promo code is not valid.");
 
+        if (coupon.StartDate.HasValue && coupon.StartDate.Value.Date > AppClock.Today)
+            return ApiResult<decimal>.Fail("This promo code is not active yet.");
+
         if (CouponValues.DisplayStatus(coupon.Status, coupon.ValidityDate) != CouponValues.StatusActive)
             return ApiResult<decimal>.Fail("This promo code is not active.");
 
@@ -484,7 +496,34 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
         return ApiResult<decimal>.Ok(discount);
     }
 
-    private static DbProfileQuoteDto BuildQuote(decimal originalPrice, decimal offeredPrice, decimal promoDiscount, string? state)
+    public async Task<ApiResult<decimal>> PromoDiscountForAsync(
+        string email, decimal offeredPrice, string? promoCode, CancellationToken ct = default)
+    {
+        var user = await FindUserAsync(email, ct);
+        if (user == null) return ApiResult<decimal>.Fail("User not found.");
+        return await PromoDiscountAsync(user, offeredPrice, promoCode, ct);
+    }
+
+    public static DbProfileQuoteDto WithQrStand(DbProfileQuoteDto quote)
+    {
+        var sub = Round2(quote.SubTotal + QrStandPrice);
+        var intra = quote.IntraState;
+        var cgst = intra ? Round2(sub * CgstRate) : 0;
+        var sgst = intra ? Round2(sub * SgstRate) : 0;
+        var igst = intra ? 0 : Round2(sub * IgstRate);
+        return quote with
+        {
+            OriginalPrice = Round2(quote.OriginalPrice + QrStandPrice),
+            SubTotal = sub,
+            CgstAmount = cgst,
+            SgstAmount = sgst,
+            IgstAmount = igst,
+            FinalTotal = Round2(sub + cgst + sgst + igst),
+        };
+    }
+
+    private static DbProfileQuoteDto BuildQuote(
+        decimal originalPrice, decimal offeredPrice, decimal promoDiscount, decimal partnerDiscount, string? state)
     {
         var original = Round2(originalPrice);
         var offered = Round2(offeredPrice);
@@ -492,16 +531,19 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
         var promo = Round2(promoDiscount);
         if (promo < 0) promo = 0;
         if (promo > offered) promo = offered;
+        var partner = Round2(partnerDiscount);
+        if (partner < 0) partner = 0;
+        if (partner > offered - promo) partner = Round2(offered - promo);
 
         var planDiscount = Round2(original - offered);
-        var subTotal = Round2(offered - promo);
+        var subTotal = Round2(offered - promo - partner);
         var intra = IsIntraState(state);
         var cgst = intra ? Round2(subTotal * CgstRate) : 0;
         var sgst = intra ? Round2(subTotal * SgstRate) : 0;
         var igst = intra ? 0 : Round2(subTotal * IgstRate);
         return new DbProfileQuoteDto(
             original,
-            Round2(planDiscount + promo),
+            Round2(planDiscount + promo + partner),
             promo,
             subTotal,
             cgst,

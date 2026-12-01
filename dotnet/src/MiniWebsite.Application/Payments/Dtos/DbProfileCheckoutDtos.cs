@@ -67,7 +67,8 @@ public record DbProfileCheckoutRequest(
     string Pincode,
     bool Agreed,
     string? CompName = null,
-    string? DisplayName = null);
+    string? DisplayName = null,
+    bool IncludeQrStand = false);
 
 public record DbProfileCheckoutResultDto(
     int InvoiceId,

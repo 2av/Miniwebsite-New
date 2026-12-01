@@ -15,6 +15,8 @@ public class ReferralEarning
     public DateTime ReferralDate { get; set; }
     public string Status { get; set; } = "Pending";
     public decimal Amount { get; set; }
+    /// <summary>Rupees the referring partner gave the customer from this commission. Subtracted from <see cref="Amount"/>.</summary>
+    public decimal PartnerDiscount { get; set; }
     public string IsCollaboration { get; set; } = "NO";
     public DateTime? PaymentDate { get; set; }
     public int? CouponId { get; set; }

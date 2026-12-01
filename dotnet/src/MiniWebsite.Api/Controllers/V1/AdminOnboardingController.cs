@@ -21,6 +21,26 @@ public class AdminOnboardingController : ControllerBase
         _fieldSales = fieldSales;
     }
 
+    [HttpGet("documents")]
+    public async Task<ActionResult<ApiResult<DocumentReviewPageDto>>> Documents(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? search = null,
+        [FromQuery] string? status = null,
+        [FromQuery] string? type = null,
+        CancellationToken ct = default)
+    {
+        var result = await _review.ListAsync(new DocumentReviewQuery
+        {
+            Page = page,
+            PageSize = pageSize,
+            Search = search,
+            Status = string.IsNullOrWhiteSpace(status) ? "not-approved" : status,
+            Type = type,
+        }, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
     [HttpGet("{userId:int}/verification")]
     public async Task<ActionResult<ApiResult<VerificationReviewDetailsDto>>> Verification(int userId, CancellationToken ct)
     {

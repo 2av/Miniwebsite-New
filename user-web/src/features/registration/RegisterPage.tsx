@@ -20,6 +20,8 @@ export function RegisterPage({ kind }: Props) {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const refFromUrl = params.get('ref') || ''
+  const offerFromUrl = params.get('offer') || ''
+  const [offerDiscount, setOfferDiscount] = useState<number | null>(null)
   const token = params.get('token') || ''
   const emailLocked = token.length > 0
 
@@ -79,6 +81,22 @@ export function RegisterPage({ kind }: Props) {
     }
   }, [token])
 
+  useEffect(() => {
+    if (!offerFromUrl) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        const amount = await apiGet<number>('/api/v1/registration/offer', { code: offerFromUrl })
+        if (!cancelled) setOfferDiscount(Number(amount))
+      } catch {
+        if (!cancelled) setOfferDiscount(null)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [offerFromUrl])
+
   async function onRegister(e: React.FormEvent) {
     e.preventDefault()
     setErrors([])
@@ -124,6 +142,7 @@ export function RegisterPage({ kind }: Props) {
         phone: phone.trim(),
         password,
         referralCode: referralCode.trim() || null,
+        offerCode: offerFromUrl || null,
       }
       if (kind === 'customer') body.state = state
       const res = await startRegistration(kind, body)
@@ -199,6 +218,9 @@ export function RegisterPage({ kind }: Props) {
           {meta.title}
         </h2>
         <p className="text-white">{meta.subtitle}</p>
+        {offerDiscount != null && offerDiscount > 0 ? (
+          <p className="text-white">A discount of ₹{offerDiscount} will be applied when you pay for your Digital Business Profile.</p>
+        ) : null}
 
         {step === 'otp' ? (
           <form onSubmit={onVerify} autoComplete="off">

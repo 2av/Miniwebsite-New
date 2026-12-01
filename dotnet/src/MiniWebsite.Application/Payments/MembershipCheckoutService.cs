@@ -13,6 +13,7 @@ namespace MiniWebsite.Application.Payments;
 public interface IMembershipCheckoutService
 {
     Task<ApiResult<MembershipCheckoutPageDto>> GetPageAsync(string email, CancellationToken ct = default);
+    Task<ApiResult<decimal>> ApplyPromoAsync(MembershipPromoRequest request, CancellationToken ct = default);
     Task<ApiResult<DbProfileCheckoutResultDto>> CheckoutAsync(MembershipCheckoutRequest request, CancellationToken ct = default);
     Task<ApiResult> VerifyAsync(MembershipVerifyRequest request, CancellationToken ct = default);
 }
@@ -22,7 +23,8 @@ public record MembershipCheckoutPageDto(
     bool AlreadyPaid,
     string SellerState,
     DbProfileBillingDto Billing,
-    IReadOnlyList<DbProfilePlanDto> Plans);
+    IReadOnlyList<DbProfilePlanDto> Plans,
+    string RolePrefix);
 
 public record MembershipCheckoutRequest(
     string Email,
@@ -35,7 +37,10 @@ public record MembershipCheckoutRequest(
     string State,
     string City,
     string Pincode,
-    bool Agreed);
+    bool Agreed,
+    string? PromoCode = null);
+
+public record MembershipPromoRequest(string Email, int PlanId, string PromoCode);
 
 public record MembershipVerifyRequest(
     string Email,
@@ -57,14 +62,20 @@ public class MembershipCheckoutService : IMembershipCheckoutService
     private readonly IPaymentGateway _gateway;
     private readonly ILibraryEmailSender _mail;
     private readonly IReferralEarningLookup _earnings;
+    private readonly IDbProfileCheckoutService _promos;
 
     public MembershipCheckoutService(
-        IApplicationDbContext db, IPaymentGateway gateway, ILibraryEmailSender mail, IReferralEarningLookup earnings)
+        IApplicationDbContext db,
+        IPaymentGateway gateway,
+        ILibraryEmailSender mail,
+        IReferralEarningLookup earnings,
+        IDbProfileCheckoutService promos)
     {
         _db = db;
         _gateway = gateway;
         _mail = mail;
         _earnings = earnings;
+        _promos = promos;
     }
 
     public async Task<ApiResult<MembershipCheckoutPageDto>> GetPageAsync(string email, CancellationToken ct = default)
@@ -98,7 +109,19 @@ public class MembershipCheckoutService : IMembershipCheckoutService
                 user.Address.City ?? "",
                 user.Address.Pincode ?? "",
                 user.Address.Gst ?? ""),
-            plans.Select(ToPlan).ToList()));
+            plans.Select(ToPlan).ToList(),
+            user.AssignedRole?.Prefix ?? ""));
+    }
+
+    public async Task<ApiResult<decimal>> ApplyPromoAsync(MembershipPromoRequest request, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.PromoCode))
+            return ApiResult<decimal>.Fail("Enter a promo code.");
+        var user = await FindAsync(request.Email, ct);
+        if (user == null) return ApiResult<decimal>.Fail("User not found.");
+        var plan = await ActivePlanAsync(request.PlanId, ct);
+        if (plan == null) return ApiResult<decimal>.Fail("Select a membership plan.");
+        return await _promos.PromoDiscountForAsync(user.Email, plan.OfferedPrice, request.PromoCode, ct);
     }
 
     public async Task<ApiResult<DbProfileCheckoutResultDto>> CheckoutAsync(MembershipCheckoutRequest request, CancellationToken ct = default)
@@ -113,13 +136,13 @@ public class MembershipCheckoutService : IMembershipCheckoutService
         if (user.OnboardingStage is not (OnboardingStage.PaymentDue or OnboardingStage.AccountOnly))
             return ApiResult<DbProfileCheckoutResultDto>.Fail("Membership is already paid.");
 
-        var plan = await _db.PricingPlans.FirstOrDefaultAsync(p =>
-            p.Id == request.PlanId
-            && p.PlanCategory == PlanCommissionValues.CategoryMembership
-            && p.Status == PlanCommissionValues.StatusActive, ct);
+        var plan = await ActivePlanAsync(request.PlanId, ct);
         if (plan == null) return ApiResult<DbProfileCheckoutResultDto>.Fail("Select a membership plan.");
 
-        var quote = Quote(plan.OriginalPrice, plan.OfferedPrice, request.State);
+        var promo = await _promos.PromoDiscountForAsync(user.Email, plan.OfferedPrice, request.PromoCode, ct);
+        if (!promo.Success) return ApiResult<DbProfileCheckoutResultDto>.Fail(promo.Message ?? "Unable to apply this promo code.");
+
+        var quote = Quote(plan.OriginalPrice, plan.OfferedPrice, promo.Data, request.State);
         if (quote.FinalTotal <= 0)
             return ApiResult<DbProfileCheckoutResultDto>.Fail("This plan does not have a payable amount.");
 
@@ -154,6 +177,8 @@ public class MembershipCheckoutService : IMembershipCheckoutService
             BillingGstNumber = NormalizeGst(request.GstNumber),
             OriginalAmount = quote.OriginalPrice,
             DiscountAmount = quote.Discount,
+            PromoDiscount = quote.PromoDiscount,
+            PromoCode = string.IsNullOrWhiteSpace(request.PromoCode) ? null : request.PromoCode.Trim(),
             FinalAmount = quote.FinalTotal,
             SubTotal = quote.SubTotal,
             UnitPrice = quote.OriginalPrice,
@@ -184,6 +209,7 @@ public class MembershipCheckoutService : IMembershipCheckoutService
             invoice.PaymentStatus = "Success";
             invoice.PaymentDate = now;
             OnboardingAccess.MarkMembershipPaid(user, now);
+            await IncrementPromoAsync(invoice.PromoCode, ct);
             await _earnings.ApplyPaidPlanEarningAsync(user.Id, plan.PlanName, PlanCommissionValues.CategoryMembership, ct);
         }
 
@@ -228,6 +254,7 @@ public class MembershipCheckoutService : IMembershipCheckoutService
         invoice.PaymentDate = now;
         invoice.UpdatedAt = now;
         OnboardingAccess.MarkMembershipPaid(user, now);
+        await IncrementPromoAsync(invoice.PromoCode, ct);
         await _earnings.ApplyPaidPlanEarningAsync(
             user.Id, invoice.PlanName, PlanCommissionValues.CategoryMembership, ct);
         await _db.SaveChangesAsync(ct);
@@ -258,16 +285,42 @@ public class MembershipCheckoutService : IMembershipCheckoutService
             originalGst > offeredGst ? originalGst - offeredGst : 0, null, null, null);
     }
 
-    private static DbProfileQuoteDto Quote(decimal originalPrice, decimal offeredPrice, string? state)
+    private Task<PricingPlan?> ActivePlanAsync(int planId, CancellationToken ct) =>
+        _db.PricingPlans.FirstOrDefaultAsync(p =>
+            p.Id == planId
+            && p.PlanCategory == PlanCommissionValues.CategoryMembership
+            && p.Status == PlanCommissionValues.StatusActive, ct);
+
+    private async Task IncrementPromoAsync(string? promoCode, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(promoCode)) return;
+        var coupon = await _db.Coupons.FirstOrDefaultAsync(c => c.CouponCode == promoCode, ct);
+        if (coupon != null) coupon.CurrentUsage += 1;
+    }
+
+    private static DbProfileQuoteDto Quote(decimal originalPrice, decimal offeredPrice, decimal promoDiscount, string? state)
     {
         var original = Round2(originalPrice);
         var offered = Round2(offeredPrice);
         if (offered > original) original = offered;
+        var promo = Round2(promoDiscount);
+        if (promo < 0) promo = 0;
+        if (promo > offered) promo = offered;
+        var sub = Round2(offered - promo);
         var intra = string.Equals(state?.Trim(), DbProfileCheckoutService.SellerState, StringComparison.OrdinalIgnoreCase);
-        var cgst = intra ? Round2(offered * CgstRate) : 0;
-        var sgst = intra ? Round2(offered * SgstRate) : 0;
-        var igst = intra ? 0 : Round2(offered * IgstRate);
-        return new DbProfileQuoteDto(original, Round2(original - offered), 0, offered, cgst, sgst, igst, Round2(offered + cgst + sgst + igst), intra);
+        var cgst = intra ? Round2(sub * CgstRate) : 0;
+        var sgst = intra ? Round2(sub * SgstRate) : 0;
+        var igst = intra ? 0 : Round2(sub * IgstRate);
+        return new DbProfileQuoteDto(
+            original,
+            Round2(original - offered + promo),
+            promo,
+            sub,
+            cgst,
+            sgst,
+            igst,
+            Round2(sub + cgst + sgst + igst),
+            intra);
     }
 
     private static string? Validate(MembershipCheckoutRequest request)

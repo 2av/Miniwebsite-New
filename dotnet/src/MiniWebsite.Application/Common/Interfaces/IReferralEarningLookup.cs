@@ -16,6 +16,13 @@ public interface IReferralEarningLookup
     Task ApplyPaidPlanEarningAsync(int referredUserId, string? planName, string? planCategory, CancellationToken ct = default);
 
     /// <summary>
+    /// Discount to take off the plan price before GST for a customer who registered with a partner offer.
+    /// Capped at the referrer's commission for this plan and at the offered price.
+    /// </summary>
+    Task<decimal> CheckoutPartnerDiscountAsync(
+        int referredUserId, string? planName, string? planCategory, decimal offeredPrice, CancellationToken ct = default);
+
+    /// <summary>
     /// Fills open referral earnings from the plan the referred user actually paid.
     /// Returns an explanation when a paid sale still has no commission configured.
     /// </summary>

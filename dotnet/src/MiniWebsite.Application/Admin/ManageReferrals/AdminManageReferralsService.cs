@@ -47,6 +47,7 @@ public class AdminManageReferralsService : IAdminManageReferralsService
                 r.ReferrerEmail.Contains(s)
                 || r.ReferredEmail.Contains(s)
                 || (r.CommissionCode != null && r.CommissionCode.Contains(s))
+                || (r.PayoutInvoiceId != null && _db.Invoices.Any(i => i.Id == r.PayoutInvoiceId && i.InvoiceNumber.Contains(s)))
                 || (r.ReferrerUserId != null && matchedIds.Contains(r.ReferrerUserId.Value))
                 || (r.ReferredUserId != null && matchedIds.Contains(r.ReferredUserId.Value)));
         }
@@ -124,7 +125,7 @@ public class AdminManageReferralsService : IAdminManageReferralsService
         var payoutInvoices = await _db.Invoices.AsNoTracking()
             .Where(i => i.PaymentType == ReferralCommissionRules.PaymentType
                 && ((i.UserId != null && referrerIds.Contains(i.UserId.Value)) || payoutInvoiceIds.Contains(i.Id)))
-            .Select(i => new { i.Id, UserId = i.UserId, i.ReferenceNumber, i.PayoutStatus, i.PaymentDate })
+            .Select(i => new { i.Id, i.InvoiceNumber, UserId = i.UserId, i.ReferenceNumber, i.PayoutStatus, i.PaymentDate })
             .ToListAsync(ct);
         var fyEarnings = await _db.ReferralEarnings.AsNoTracking()
             .Where(e => e.ReferrerUserId != null
@@ -249,6 +250,7 @@ public class AdminManageReferralsService : IAdminManageReferralsService
                 approval,
                 approvalTone,
                 payoutInvoice?.Id,
+                string.IsNullOrWhiteSpace(payoutInvoice?.InvoiceNumber) ? null : payoutInvoice!.InvoiceNumber,
                 window.PeriodLabel,
                 canApprove);
         }).ToList();
@@ -511,7 +513,10 @@ public class AdminManageReferralsService : IAdminManageReferralsService
             {
                 ["first_name"] = string.IsNullOrWhiteSpace(referrer.FirstName) ? "there" : referrer.FirstName,
                 ["earnings_period"] = earning.ReferralDate.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("en-IN")),
-                ["net_payout"] = EmailLibraryMessages.Inr(totalPaid),
+                ["initial_sale"] = EmailLibraryMessages.Inr(earning.Amount),
+                ["renewal_benefit"] = "—",
+                ["total_gross"] = EmailLibraryMessages.Inr(earning.Amount),
+                ["net_amount"] = EmailLibraryMessages.Inr(totalPaid),
                 ["payment_date"] = EmailLibraryMessages.Date(paidAt),
                 ["utr"] = request.TransactionNumber.Trim(),
                 ["destination"] = EmailLibraryMessages.MaskDestination(bank?.AccountNumber, bank?.UpiId),

@@ -18,6 +18,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<AccountInvite> AccountInvites => Set<AccountInvite>();
     public DbSet<FieldSalesDeal> FieldSalesDeals => Set<FieldSalesDeal>();
     public DbSet<ReferralEarning> ReferralEarnings => Set<ReferralEarning>();
+    public DbSet<ReferralOffer> ReferralOffers => Set<ReferralOffer>();
     public DbSet<ReferralPayment> ReferralPayments => Set<ReferralPayment>();
     public DbSet<PayoutStatusEvent> PayoutStatusEvents => Set<PayoutStatusEvent>();
     public DbSet<Coupon> Coupons => Set<Coupon>();

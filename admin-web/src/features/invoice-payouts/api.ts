@@ -24,6 +24,7 @@ export type InvoicePayoutPayment = {
 export type InvoicePayoutRow = {
   invoiceId: number
   invoiceNumber: string
+  billCycleDate: string
   userId: string
   userEmail: string
   totalOrderAmount: number
@@ -34,6 +35,7 @@ export type InvoicePayoutRow = {
   canResend: boolean
   canSchedule: boolean
   canRecordPayment: boolean
+  canApprovePostponed: boolean
   history: InvoicePayoutHistory[]
   payment: InvoicePayoutPayment
 }
@@ -55,6 +57,10 @@ export function resendInvoicePayout(invoiceId: number) {
 
 export function scheduleInvoicePayout(invoiceId: number) {
   return apiSend('post', `${BASE}/${invoiceId}/schedule`)
+}
+
+export function approvePostponedInvoice(invoiceId: number) {
+  return apiSend('post', `${BASE}/${invoiceId}/approve-cycle`)
 }
 
 export function recordInvoicePayoutPayment(

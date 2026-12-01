@@ -12,4 +12,6 @@ public interface IDbProfileCheckoutService
     Task<ApiResult<DbProfileCheckoutResultDto>> CheckoutAsync(DbProfileCheckoutRequest request, CancellationToken ct = default);
 
     Task<ApiResult<DbProfilePaidDto>> VerifyAsync(DbProfileVerifyRequest request, CancellationToken ct = default);
+
+    Task<ApiResult<decimal>> PromoDiscountForAsync(string email, decimal offeredPrice, string? promoCode, CancellationToken ct = default);
 }

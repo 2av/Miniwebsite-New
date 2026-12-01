@@ -316,6 +316,7 @@ public class AdminSalesChannelPartnersService : IAdminSalesChannelPartnersServic
             ["user_type"] = role.RoleName,
             ["login_id"] = email,
             ["password"] = password,
+            ["setup_link"] = _app.FranchiseeLoginUrl,
             ["payment_block"] = payment,
             ["login_link"] = _app.FranchiseeLoginUrl,
         }, ct: ct);

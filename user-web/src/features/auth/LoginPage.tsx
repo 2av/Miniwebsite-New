@@ -69,8 +69,10 @@ export function LoginPage() {
         accessTokenExpiresAt: auth.accessTokenExpiresAt || undefined,
       })
       setSuccess(true)
+      const next = searchParams.get('next')
+      const destination = next && next.startsWith('/') && !next.startsWith('//') ? next : dashboardPathForRole(auth.role)
       window.setTimeout(() => {
-        navigate(dashboardPathForRole(auth.role), { replace: true })
+        navigate(destination, { replace: true })
       }, 1200)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Login failed. Please try again.')

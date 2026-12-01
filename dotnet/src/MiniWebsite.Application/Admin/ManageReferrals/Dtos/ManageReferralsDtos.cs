@@ -48,6 +48,7 @@ public record ManageReferralRowDto(
     string PartnerInvoiceApproval,
     string PartnerInvoiceApprovalTone,
     int? PartnerInvoiceId,
+    string? PartnerInvoiceNumber,
     string PayoutPeriod,
     bool CanApprovePayout);
 

@@ -9,6 +9,8 @@ public class Coupon
     public string CouponName { get; set; } = "";
     public string CouponCode { get; set; } = "";
     public string CouponType { get; set; } = "";
+    /// <summary>First day the coupon can be used. Null means it can be used immediately.</summary>
+    public DateTime? StartDate { get; set; }
     public string PromoDiscountType { get; set; } = "Amount";
     public decimal PromoDiscountValue { get; set; }
     public DateTime? ValidityDate { get; set; }

@@ -61,6 +61,7 @@ public interface IPayoutAcceptanceService
     Task<ApiResult> GenerateInvoicesAsync(string? actorName, IReadOnlyCollection<int>? referralIds, CancellationToken ct = default);
     Task<ApiResult<GenerateInvoicePreviewDto>> PreviewInvoicesAsync(CancellationToken ct = default);
     Task<ApiResult> ApproveFinallyAsync(int invoiceId, string? actorName, CancellationToken ct = default);
+    Task<ApiResult> ApprovePostponedCycleAsync(int invoiceId, string? actorName, CancellationToken ct = default);
     Task<ApiResult> MarkCorrectionReadyAsync(int invoiceId, string? actorName, CancellationToken ct = default);
     Task<ApiResult> MarkPaymentFailedAsync(int invoiceId, string? actorName, string? reason, CancellationToken ct = default);
     Task<ApiResult> RetryPaymentAsync(int invoiceId, string? actorName, CancellationToken ct = default);
@@ -173,6 +174,21 @@ public class PayoutAcceptanceService : IPayoutAcceptanceService
                 i.UserId == referrer.Id
                 && i.PaymentType == ReferralCommissionRules.PaymentType
                 && i.ReferenceNumber == window.Reference, ct);
+            if (invoice == null)
+            {
+                var postponed = await _db.Invoices
+                    .Where(i => i.UserId == referrer.Id
+                        && i.PaymentType == ReferralCommissionRules.PaymentType
+                        && i.PayoutStatus == PayoutWorkflowStatus.PostponedToNextCycle)
+                    .ToListAsync(ct);
+                invoice = postponed.FirstOrDefault(i => PostponedInto(i.ReferenceNumber, i.PayoutStatus, window.Reference));
+                if (invoice != null)
+                {
+                    foreach (var earning in group)
+                        earning.PayoutInvoiceId = invoice.Id;
+                    continue;
+                }
+            }
             if (invoice != null && invoice.PayoutStatus == PayoutWorkflowStatus.OnHold)
             {
                 var holdReason = await _db.PayoutStatusEvents.AsNoTracking()
@@ -413,7 +429,9 @@ public class PayoutAcceptanceService : IPayoutAcceptanceService
             })
             .Where(g =>
             {
-                var current = existing.FirstOrDefault(i => i.UserId == g.Key.ReferrerId && i.ReferenceNumber == g.Key.Reference);
+                var current = existing.FirstOrDefault(i => i.UserId == g.Key.ReferrerId && i.ReferenceNumber == g.Key.Reference)
+                    ?? existing.FirstOrDefault(i => i.UserId == g.Key.ReferrerId
+                        && PostponedInto(i.ReferenceNumber, i.PayoutStatus, g.Key.Reference));
                 return current == null || CanAcceptMoreSales(current.PayoutStatus);
             })
             .Select(g =>
@@ -449,21 +467,25 @@ public class PayoutAcceptanceService : IPayoutAcceptanceService
 
     private Task<bool> NotifyStatementAsync(User referrer, Invoice invoice, ReferralCommissionDocument document, CancellationToken ct)
     {
-        var summary = "Statement: " + invoice.InvoiceNumber
-            + "<br>Gross commission: " + EmailLibraryMessages.Inr(document.GrossCommission)
-            + "<br>GST: " + EmailLibraryMessages.Inr(document.TotalGst)
-            + "<br>TDS: " + EmailLibraryMessages.Inr(document.Tds);
+        var gross = EmailLibraryMessages.Inr(document.GrossCommission);
         return _mail.TrySendAsync(
             EmailLibraryCatalog.ReferralStatement,
             referrer.Email,
             new Dictionary<string, string?>
             {
                 ["first_name"] = string.IsNullOrWhiteSpace(referrer.FirstName) ? "there" : referrer.FirstName,
+                ["document_type"] = "Referral Commission Statement",
                 ["earnings_period"] = document.EarningsPeriod,
-                ["summary_block"] = summary,
+                ["eligible_referrals"] = document.Lines.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["total_gross"] = gross,
+                ["initial_sale"] = gross,
+                ["renewal_benefit"] = "—",
+                ["renewal_transactions"] = "—",
+                ["renewal_amount"] = "—",
+                ["gst_amount"] = EmailLibraryMessages.Inr(document.TotalGst),
+                ["tds_amount"] = EmailLibraryMessages.Inr(document.Tds),
                 ["net_amount"] = EmailLibraryMessages.Inr(document.NetPayable),
-                ["review_note"] = "Please review the self invoice under Self Invoice and contact billing if you notice a discrepancy.",
-                ["statement_link"] = _mail.Page("tax-invoice"),
+                ["document_link"] = _mail.Page("tax-invoice"),
             },
             EmailReplyMailbox.Billing,
             ct);
@@ -855,6 +877,71 @@ public class PayoutAcceptanceService : IPayoutAcceptanceService
             return "Internal approval recorded. The partner can now review the document.";
         });
 
+    public async Task<ApiResult> ApprovePostponedCycleAsync(int invoiceId, string? actorName, CancellationToken ct = default)
+    {
+        var invoice = await _db.Invoices.FirstOrDefaultAsync(
+            i => i.Id == invoiceId && i.PaymentType == ReferralCommissionRules.PaymentType, ct);
+        if (invoice == null) return ApiResult.Fail("Payout document was not found.");
+        if (invoice.PayoutStatus != PayoutWorkflowStatus.PostponedToNextCycle)
+            return ApiResult.Fail("Only a postponed invoice can be approved onto the next bill cycle.");
+        if (!TryInvoiceWindow(invoice, out var window))
+            return ApiResult.Fail("This invoice has no bill cycle.");
+
+        var next = ReferralCommissionRules.Next(window);
+        var taken = await _db.Invoices.AnyAsync(i =>
+            i.Id != invoice.Id
+            && i.UserId == invoice.UserId
+            && i.PaymentType == ReferralCommissionRules.PaymentType
+            && i.ReferenceNumber == next.Reference, ct);
+        if (taken)
+            return ApiResult.Fail("The next bill cycle already has an invoice for this partner.");
+
+        var number = invoice.InvoiceNumber;
+        invoice.ReferenceNumber = next.Reference;
+        invoice.ServiceDescription = next.PeriodLabel;
+        var document = ReferralCommissionInvoiceFactory.Read(invoice.CommissionSnapshot);
+        if (document != null)
+        {
+            document.InvoiceNumber = number;
+            document.EarningsPeriod = next.PeriodLabel;
+            document.PayoutCycle = next.CycleLabel;
+            document.FinancialYear = next.FinancialYearLabel;
+            ReferralCommissionInvoiceFactory.ApplyMoney(invoice, document);
+        }
+
+        var earnings = await _db.ReferralEarnings
+            .Where(e => e.ReferrerUserId == invoice.UserId
+                && e.Status != "Rejected"
+                && (e.PayoutInvoiceId == invoice.Id
+                    || (e.PayoutInvoiceId == null && e.DeferredPayoutKey == next.Key)))
+            .ToListAsync(ct);
+        foreach (var earning in earnings)
+        {
+            earning.PayoutInvoiceId = invoice.Id;
+            earning.DeferredPayoutKey = next.Key;
+            earning.PayoutAcceptance = PayoutAcceptanceStatus.Awaiting;
+        }
+
+        var actor = string.IsNullOrWhiteSpace(actorName) ? "Finance" : actorName.Trim();
+        var now = AppClock.Now;
+        PayoutWorkflow.Record(
+            _db, invoice, PayoutWorkflowStatus.InternalApproved, null, actor,
+            "Admin approved the postponed invoice for the next bill cycle. The invoice number stays the same.", now);
+        PayoutWorkflow.Record(
+            _db, invoice, PayoutWorkflowStatus.AwaitingPartnerApproval, null, actor,
+            "Bill cycle updated to " + next.BillCycleDate + ".", now);
+        var partner = await PartnerAsync(invoice, ct);
+        if (partner != null)
+        {
+            Notify(partner, "Payout moved to the next cycle", $"{number} was approved for the bill cycle {next.BillCycleDate}. Review the same invoice under Self Invoice.");
+            if (document != null)
+                await NotifyStatementAsync(partner, invoice, document, ct);
+        }
+
+        await _db.SaveChangesAsync(ct);
+        return ApiResult.Ok($"{number} now uses the bill cycle {next.BillCycleDate}.");
+    }
+
     public Task<ApiResult> ApproveFinallyAsync(int invoiceId, string? actorName, CancellationToken ct = default) =>
         MoveAsync(invoiceId, actorName, ct, PayoutWorkflowStatus.PendingFinalAdminApproval, async (invoice, actor, now) =>
         {
@@ -880,10 +967,15 @@ public class PayoutAcceptanceService : IPayoutAcceptanceService
                     {
                         ["first_name"] = string.IsNullOrWhiteSpace(partner.FirstName) ? "there" : partner.FirstName,
                         ["earnings_period"] = document?.EarningsPeriod ?? invoice.ServiceDescription,
+                        ["initial_sale"] = document == null ? "" : EmailLibraryMessages.Inr(document.GrossCommission),
+                        ["renewal_benefit"] = "—",
+                        ["renewal_transactions"] = "—",
+                        ["renewal_amount"] = "—",
+                        ["total_gross"] = document == null ? "" : EmailLibraryMessages.Inr(document.GrossCommission),
                         ["approved_net_amount"] = EmailLibraryMessages.Inr(document?.NetPayable ?? invoice.FinalAmount),
                         ["payout_date"] = document == null ? "" : PayoutDateLabel(invoice),
                         ["payout_reference"] = invoice.InvoiceNumber,
-                        ["statement_link"] = _mail.Page("tax-invoice"),
+                        ["document_link"] = _mail.Page("tax-invoice"),
                     },
                     EmailReplyMailbox.Billing,
                     ct);
@@ -1023,12 +1115,8 @@ public class PayoutAcceptanceService : IPayoutAcceptanceService
         PayoutWorkflow.Record(_db, invoice, PayoutWorkflowStatus.PostponedToNextCycle, null, "System", reason, now);
         var earnings = await _db.ReferralEarnings.Where(e => e.PayoutInvoiceId == invoice.Id && e.Status == "Pending").ToListAsync(ct);
         foreach (var earning in earnings)
-        {
-            earning.PayoutInvoiceId = null;
-            earning.PayoutAcceptance = null;
             earning.DeferredPayoutKey = next.Key;
-        }
-        Notify(partner, "Payout moved to the next cycle", $"{invoice.InvoiceNumber} was not approved in time. The commission moves to the next payout cycle.");
+        Notify(partner, "Payout moved to the next cycle", $"{invoice.InvoiceNumber} was not approved in time. An admin can approve it onto the next bill cycle. The invoice number stays the same.");
     }
 
     private async Task NoteRefundsAfterPaymentAsync(User referrer, CancellationToken ct)
@@ -1094,6 +1182,32 @@ public class PayoutAcceptanceService : IPayoutAcceptanceService
         invoice.UserId == null
             ? Task.FromResult<User?>(null)
             : _db.Users.FirstOrDefaultAsync(u => u.Id == invoice.UserId, ct);
+
+    private static bool TryInvoiceWindow(Invoice invoice, out ReferralCommissionRules.PayoutWindow window)
+    {
+        var key = (invoice.ReferenceNumber ?? "").StartsWith("REF-", StringComparison.Ordinal)
+            ? invoice.ReferenceNumber![4..]
+            : invoice.ReferenceNumber;
+        return ReferralCommissionRules.TryFromKey(key, out window);
+    }
+
+    private static bool PostponedInto(string? referenceNumber, string? status, string targetReference)
+    {
+        if (status != PayoutWorkflowStatus.PostponedToNextCycle) return false;
+        var key = (referenceNumber ?? "").StartsWith("REF-", StringComparison.Ordinal)
+            ? referenceNumber![4..]
+            : referenceNumber;
+        return ReferralCommissionRules.TryFromKey(key, out var window)
+            && ReferralCommissionRules.Next(window).Reference == targetReference;
+    }
+
+    internal static string BillCycleDate(string? referenceNumber)
+    {
+        var key = (referenceNumber ?? "").StartsWith("REF-", StringComparison.Ordinal)
+            ? referenceNumber![4..]
+            : referenceNumber;
+        return ReferralCommissionRules.TryFromKey(key, out var window) ? window.BillCycleDate : "—";
+    }
 
     private static string PayoutDateLabel(Invoice invoice)
     {

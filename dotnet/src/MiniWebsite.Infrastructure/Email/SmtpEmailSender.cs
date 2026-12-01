@@ -20,10 +20,19 @@ public class SmtpEmailSender : IEmailSender
     }
 
     public Task SendAsync(string toEmail, string subject, string htmlBody, CancellationToken cancellationToken = default) =>
-        SendAsync(toEmail, subject, htmlBody, "Support", cancellationToken);
+        SendAsync(toEmail, subject, htmlBody, "Noreply", "Support", cancellationToken);
+
+    public Task SendAsync(
+        string toEmail, string subject, string htmlBody, string replyToMailbox, CancellationToken cancellationToken = default) =>
+        SendAsync(toEmail, subject, htmlBody, "Noreply", replyToMailbox, cancellationToken);
 
     public async Task SendAsync(
-        string toEmail, string subject, string htmlBody, string replyToMailbox, CancellationToken cancellationToken = default)
+        string toEmail,
+        string subject,
+        string htmlBody,
+        string fromMailbox,
+        string replyToMailbox,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(_options.Host))
         {
@@ -31,21 +40,17 @@ public class SmtpEmailSender : IEmailSender
             return;
         }
 
-        var from = Mailbox("Noreply");
-        var mailboxName = string.IsNullOrWhiteSpace(replyToMailbox) ? "Support" : replyToMailbox.Trim();
-        var replyBox = Mailbox(mailboxName);
+        var fromName = string.IsNullOrWhiteSpace(fromMailbox) ? "Noreply" : fromMailbox.Trim();
+        var replyName = string.IsNullOrWhiteSpace(replyToMailbox) ? fromName : replyToMailbox.Trim();
+        var from = Mailbox(fromName);
+        var replyBox = Mailbox(replyName);
         var fromEmail = First(from.Username, _options.FromEmail, _options.Username);
         var username = First(from.Username, _options.Username, fromEmail);
         var password = First(from.Password, _options.Password);
-        var replyFallback = mailboxName.Equals("Billing", StringComparison.OrdinalIgnoreCase)
-            ? "billing@sharebizz.com"
-            : "support@sharebizz.com";
-        var replyTo = First(replyBox.Username, replyFallback);
+        var replyTo = First(replyBox.Username, FallbackAddress(replyName));
 
         var message = new MimeMessage();
-        message.From.Add(new MailboxAddress(
-            string.IsNullOrWhiteSpace(_options.FromName) ? "ShareBizz" : _options.FromName,
-            fromEmail));
+        message.From.Add(new MailboxAddress(DisplayName(fromName), fromEmail));
         if (!string.IsNullOrWhiteSpace(replyTo)
             && !string.Equals(replyTo, fromEmail, StringComparison.OrdinalIgnoreCase))
         {
@@ -70,6 +75,26 @@ public class SmtpEmailSender : IEmailSender
         await client.DisconnectAsync(true, cancellationToken);
         _logger.LogInformation("Email sent to {To} from {From} subject={Subject}", toEmail, fromEmail, subject);
     }
+
+    private static string DisplayName(string mailbox) => mailbox.ToLowerInvariant() switch
+    {
+        "support" => "ShareBizz Support",
+        "business" => "ShareBizz Business Team",
+        "billing" => "ShareBizz Billing",
+        "hr" => "ShareBizz HR",
+        "marketing" => "ShareBizz",
+        "careers" => "ShareBizz Careers",
+        _ => "ShareBizz",
+    };
+
+    private static string FallbackAddress(string mailbox) => mailbox.ToLowerInvariant() switch
+    {
+        "billing" => "billing@sharebizz.com",
+        "business" => "business@sharebizz.com",
+        "hr" => "hr@sharebizz.com",
+        "noreply" => "noreply@sharebizz.com",
+        _ => "support@sharebizz.com",
+    };
 
     private SmtpMailbox Mailbox(string name)
     {

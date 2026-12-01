@@ -11,6 +11,7 @@ import { fetchDashboardDetails } from '@/features/manage-users/api'
 import type { ManageReferralRow } from '@/shared/types/api'
 import { ApiError } from '@/shared/api/client'
 import { badgeVariantFromTone } from '@/shared/lib/badgeTone'
+import { openInvoiceById } from '@/shared/lib/invoiceDownload'
 import { FiltersButton, FiltersDrawer } from '@/shared/ui/FiltersDrawer'
 import { useToast } from '@/shared/ui/Toast'
 import { Badge } from '@/components/ui/badge'
@@ -46,7 +47,6 @@ function formatMoney(n: number) {
 }
 
 const COLUMNS = [
-  'Commission ID',
   'User ID',
   'User Email',
   'User Dashboard',
@@ -306,7 +306,7 @@ export function ReferralCommissionsPage() {
             <Search size={16} className="pointer-events-none absolute top-2.5 left-3 text-muted-foreground" />
             <Input
               className="pr-9 pl-9"
-              placeholder="Commission ID / User ID / email…"
+              placeholder="Invoice ID / User ID / email…"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
             />
@@ -473,7 +473,6 @@ function CommissionRow({
 }) {
   return (
     <TableRow>
-      <TableCell className="px-3 font-medium whitespace-nowrap">{r.commissionId}</TableCell>
       <TableCell className="px-3 whitespace-nowrap">{r.userIdDisplay}</TableCell>
       <TableCell className="max-w-[200px] truncate px-3">{r.referrerEmail}</TableCell>
       <TableCell className="px-3">
@@ -520,7 +519,20 @@ function CommissionRow({
       <TableCell className="px-3 whitespace-nowrap">
         <div className="flex flex-col items-start gap-1">
           <Badge variant={badgeVariantFromTone(r.partnerInvoiceApprovalTone)}>{r.partnerInvoiceApproval || 'Pending'}</Badge>
+          {r.partnerInvoiceNumber ? (
+            <span className="font-mono text-xs">{r.partnerInvoiceNumber}</span>
+          ) : r.partnerInvoiceId ? (
+            <span className="font-mono text-xs">{r.partnerInvoiceId}</span>
+          ) : null}
           {r.payoutPeriod ? <span className="text-xs text-muted-foreground">{r.payoutPeriod}</span> : null}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!r.partnerInvoiceId}
+            onClick={() => r.partnerInvoiceId && openInvoiceById(r.partnerInvoiceId)}
+          >
+            View Invoice
+          </Button>
         </div>
       </TableCell>
     </TableRow>

@@ -76,8 +76,11 @@ public sealed class LibraryEmailSender : ILibraryEmailSender
                 EmailTemplateRenderer.Apply(definition.BodyHtml, merged));
         }
 
-        var mailbox = replyTo == EmailReplyMailbox.Billing ? "Billing" : "Support";
-        await _email.SendAsync(toEmail.Trim(), rendered.Value.Subject, rendered.Value.Html, mailbox, ct);
+        var route = EmailLibraryCatalog.Route(templateKey);
+        var reply = route.Reply;
+        if (replyTo == EmailReplyMailbox.Billing && route.From == "Noreply")
+            reply = "Billing";
+        await _email.SendAsync(toEmail.Trim(), rendered.Value.Subject, rendered.Value.Html, route.From, reply, ct);
     }
 
     public async Task<bool> TrySendAsync(
@@ -111,7 +114,8 @@ public sealed class LibraryEmailSender : ILibraryEmailSender
         AddIfMissing(merged, "billing_email", Address("Smtp:Mailboxes:Billing:Username", "billing@sharebizz.com"));
         AddIfMissing(merged, "hr_email", Address("Smtp:Mailboxes:Hr:Username", "hr@sharebizz.com"));
         AddIfMissing(merged, "website", _app.SiteBaseUrl.TrimEnd('/'));
-        AddIfMissing(merged, "sender_name", Address("Smtp:FromName", "ShareBizz"));
+        var route = EmailLibraryCatalog.Route(templateKey);
+        AddIfMissing(merged, "sender_name", route.DisplayName);
         AddIfMissing(merged, "host", string.IsNullOrWhiteSpace(_app.PublicHost) ? "ShareBizz" : _app.PublicHost);
         if (!merged.ContainsKey("first_name") && merged.TryGetValue("name", out var name))
             merged["first_name"] = name;

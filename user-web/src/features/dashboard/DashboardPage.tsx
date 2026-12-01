@@ -7,6 +7,7 @@ import { hasPortalFeature } from '@/shared/portal/menu'
 import { assetUrl, siteUrl } from '@/lib/utils'
 import { DashboardProfileTable, type DashboardProfileRow } from '@/components/table'
 import { PortalPageHeader } from '@/components/layout/PortalPageHeader'
+import { FspSharePanel } from '@/features/portal/FspSharePanel'
 
 type DigiCardListItem = {
   id: number
@@ -186,6 +187,7 @@ export function DashboardPage() {
   const [shopForm, setShopForm] = useState({ firstName: '', lastName: '', email: '', phone: '' })
   const [shopMsg, setShopMsg] = useState<string | null>(null)
   const [monthlyTarget, setMonthlyTarget] = useState<number | null>(null)
+  const isFsp = prefix === 'FSP'
 
   useEffect(() => {
     if (!session?.email) return
@@ -533,6 +535,7 @@ export function DashboardPage() {
                       })()}
                     </ul>
                   </div>
+                  {isFsp && session?.email ? <FspSharePanel email={session.email} /> : null}
                 </>
               ) : null}
             </div>

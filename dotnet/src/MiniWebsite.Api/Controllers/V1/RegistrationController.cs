@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MiniWebsite.Application.Common.Models;
+using MiniWebsite.Application.Portal;
 using MiniWebsite.Application.Registration;
 using MiniWebsite.Application.Registration.Dtos;
 using MiniWebsite.Shared.Constants;
@@ -19,6 +20,7 @@ public class RegistrationController : ControllerBase
     private readonly IValidator<VerifyOtpRequest> _otpValidator;
     private readonly IValidator<ResendOtpRequest> _resendValidator;
     private readonly IAccountInviteService _invites;
+    private readonly IReferralOfferService _offers;
 
     public RegistrationController(
         IRegistrationService registration,
@@ -26,7 +28,8 @@ public class RegistrationController : ControllerBase
         IValidator<FranchiseeRegisterRequest> franchiseeValidator,
         IValidator<VerifyOtpRequest> otpValidator,
         IValidator<ResendOtpRequest> resendValidator,
-        IAccountInviteService invites)
+        IAccountInviteService invites,
+        IReferralOfferService offers)
     {
         _registration = registration;
         _customerValidator = customerValidator;
@@ -34,6 +37,14 @@ public class RegistrationController : ControllerBase
         _otpValidator = otpValidator;
         _resendValidator = resendValidator;
         _invites = invites;
+        _offers = offers;
+    }
+
+    [HttpGet("offer")]
+    public async Task<ActionResult<ApiResult<decimal>>> Offer([FromQuery] string code, CancellationToken ct)
+    {
+        var result = await _offers.PreviewAsync(code, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
     }
 
     [HttpPost("customer")]

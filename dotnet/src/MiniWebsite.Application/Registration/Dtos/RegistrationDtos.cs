@@ -7,7 +7,8 @@ public record CustomerRegisterRequest(
     string Phone,
     string Password,
     string State,
-    string? ReferralCode = null);
+    string? ReferralCode = null,
+    string? OfferCode = null);
 
 public record FranchiseeRegisterRequest(
     string FirstName,

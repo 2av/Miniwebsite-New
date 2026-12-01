@@ -329,6 +329,7 @@ public class AccountInviteService : IAccountInviteService
             ["fst_name"] = string.IsNullOrWhiteSpace(owner.FullName) ? "a colleague" : owner.FullName,
             ["login_id"] = user.Email,
             ["password"] = password,
+            ["setup_link"] = _app.FranchiseeLoginUrl,
             ["login_link"] = _app.FranchiseeLoginUrl,
             ["payment_link"] = pay,
             ["plan_name"] = OnboardingAccess.MembershipFeeLabel(user.AssignedRole?.Prefix),
@@ -351,6 +352,7 @@ public class AccountInviteService : IAccountInviteService
             ["user_type"] = user.AssignedRole?.RoleName ?? "partner",
             ["login_id"] = user.Email,
             ["password"] = password,
+            ["setup_link"] = _app.FranchiseeLoginUrl,
             ["payment_block"] = payment,
             ["login_link"] = _app.FranchiseeLoginUrl,
         }, ct: ct);

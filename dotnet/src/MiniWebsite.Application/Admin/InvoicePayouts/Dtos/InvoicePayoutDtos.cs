@@ -9,6 +9,7 @@ public record InvoicePayoutPageDto(
 public record InvoicePayoutRowDto(
     int InvoiceId,
     string InvoiceNumber,
+    string BillCycleDate,
     string UserId,
     string UserEmail,
     decimal TotalOrderAmount,
@@ -19,6 +20,7 @@ public record InvoicePayoutRowDto(
     bool CanResend,
     bool CanSchedule,
     bool CanRecordPayment,
+    bool CanApprovePostponed,
     IReadOnlyList<InvoicePayoutHistoryDto> History,
     InvoicePayoutPaymentDto Payment);
 

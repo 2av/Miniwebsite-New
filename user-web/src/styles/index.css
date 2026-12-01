@@ -106,6 +106,73 @@ a {
   background: var(--sb-active);
 }
 
+.fsp-share {
+  margin-top: 28px;
+}
+
+.fsp-share .fsp-share-note {
+  margin: 12px 0 0;
+  color: #4d4d4d;
+  font-size: 14px;
+}
+
+.fsp-share .fsp-share-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  margin-top: 14px;
+}
+
+.fsp-share .fsp-share-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 180px;
+  flex: 1 1 180px;
+}
+
+.fsp-share .fsp-share-field label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #002169;
+}
+
+.fsp-share .fsp-share-field .form-control {
+  height: 46px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+.fsp-share .copy-btn {
+  height: 46px;
+  background: #002169;
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: 0 18px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fsp-share .copy-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.fsp-share .fsp-share-link {
+  margin-top: 12px;
+  padding: 12px 16px;
+  background: #e9ecef;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  color: #4d4d4d;
+  word-break: break-all;
+}
+
 /* Login password field — eye toggle centered inside the input */
 .password-field {
   position: relative;

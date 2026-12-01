@@ -183,6 +183,7 @@ public partial class AdminCouponsService : IAdminCouponsService
         entity.CouponName = request.CouponName.Trim();
         entity.CouponCode = code;
         entity.CouponType = NormalizeCouponType(request.CouponType)!;
+        entity.StartDate = request.StartDate.Date;
         entity.ValidityDate = request.ValidityDate.Date;
         entity.PromoDiscountType = discountType;
         entity.PromoDiscountValue = Math.Round(request.PromoDiscountValue, 2);
@@ -225,7 +226,10 @@ public partial class AdminCouponsService : IAdminCouponsService
         if (!CouponCodePattern().IsMatch(NormalizeCode(request.CouponCode)))
             return "Coupon code must be 4 to 20 letters or numbers";
         if (NormalizeCouponType(request.CouponType) == null) return "Invalid coupon type";
+        if (request.StartDate == default) return "Start date is required";
         if (request.ValidityDate == default) return "Validity date is required";
+        if (request.StartDate.Date > request.ValidityDate.Date)
+            return "Start date cannot be after the validity date";
 
         var discountType = NormalizeDiscountType(request.PromoDiscountType);
         if (discountType == null) return "Invalid promo discount type";
@@ -301,6 +305,8 @@ public partial class AdminCouponsService : IAdminCouponsService
             c.CouponType ?? "",
             c.CreatedAt,
             c.CreatedAt?.ToString("dd-MM-yyyy", culture) ?? "-",
+            c.StartDate,
+            c.StartDate?.ToString("dd-MM-yyyy", culture) ?? "-",
             c.ValidityDate,
             c.ValidityDate?.ToString("dd-MM-yyyy", culture) ?? "-",
             discountType,

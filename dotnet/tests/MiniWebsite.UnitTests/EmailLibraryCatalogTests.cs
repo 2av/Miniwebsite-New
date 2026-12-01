@@ -21,6 +21,7 @@ public class EmailLibraryCatalogTests
         EmailLibraryCatalog.PaymentSuccessful,
         EmailLibraryCatalog.PaymentFailed,
         EmailLibraryCatalog.ReferralStatement,
+        EmailLibraryCatalog.ReferralApproved,
         EmailLibraryCatalog.ReferralPayout,
         EmailLibraryCatalog.ReferralActivation,
         EmailLibraryCatalog.ProspectLoginPayment,
@@ -66,7 +67,7 @@ public class EmailLibraryCatalogTests
     [Fact]
     public void Welcome_and_credential_mail_keep_the_password()
     {
-        Assert.Contains("{{password}}", Find(EmailLibraryCatalog.RegistrationWelcome).BodyHtml, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{password}}", Find(EmailLibraryCatalog.RegistrationWelcome).BodyHtml, StringComparison.Ordinal);
         Assert.Contains("{{password}}", Find(EmailLibraryCatalog.AccountCredentials).BodyHtml, StringComparison.Ordinal);
         Assert.Contains("{{password}}", Find(EmailLibraryCatalog.ProspectLoginPayment).BodyHtml, StringComparison.Ordinal);
     }
@@ -95,6 +96,10 @@ public class EmailLibraryCatalogTests
             ["first_name"] = "Asha",
         });
         Assert.Equal("Welcome to ShareBizz, Asha!", subject);
+        Assert.Equal("Business", EmailLibraryCatalog.Route(EmailLibraryCatalog.RegistrationInvitation).From);
+        Assert.Equal("Billing", EmailLibraryCatalog.Route(EmailLibraryCatalog.PaymentSuccessful).From);
+        Assert.Equal("Hr", EmailLibraryCatalog.Route(EmailLibraryCatalog.FstAppointment).From);
+        Assert.Equal("Noreply", EmailLibraryCatalog.Route(EmailLibraryCatalog.EmailVerificationOtp).Reply);
     }
 
     [Fact]

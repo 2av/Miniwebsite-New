@@ -26,6 +26,13 @@ public class MembershipCheckoutController : ControllerBase
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
+    [HttpPost("promo")]
+    public async Task<ActionResult<ApiResult<decimal>>> Promo([FromBody] MembershipPromoRequest request, CancellationToken ct)
+    {
+        var result = await _checkout.ApplyPromoAsync(request, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
     [HttpPost("checkout")]
     public async Task<ActionResult<ApiResult<DbProfileCheckoutResultDto>>> Checkout(
         [FromBody] MembershipCheckoutRequest request, CancellationToken ct)

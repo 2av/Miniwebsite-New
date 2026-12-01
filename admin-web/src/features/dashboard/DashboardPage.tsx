@@ -107,7 +107,7 @@ export function DashboardPage() {
             hot={data.queue.eligiblePayouts > 0}
           />
           <QueueCard
-            to="/sb-user-details"
+            to="/document-review"
             label="Documents submitted for verification"
             value={String(data.queue.documentsPending)}
             hot={data.queue.documentsPending > 0}

@@ -21,17 +21,35 @@ public class PortalController : ControllerBase
     private readonly IPayoutAcceptanceService _payouts;
     private readonly IAccountInviteService _invites;
     private readonly IFieldSalesAdminService _fieldSales;
+    private readonly IReferralOfferService _offers;
 
     public PortalController(
         IPortalService portal,
         IPayoutAcceptanceService payouts,
         IAccountInviteService invites,
-        IFieldSalesAdminService fieldSales)
+        IFieldSalesAdminService fieldSales,
+        IReferralOfferService offers)
     {
         _portal = portal;
         _payouts = payouts;
         _invites = invites;
         _fieldSales = fieldSales;
+        _offers = offers;
+    }
+
+    [HttpGet("referral-discount")]
+    public async Task<ActionResult<ApiResult<ReferralDiscountTermsDto>>> ReferralDiscount([FromQuery] string email, CancellationToken ct)
+    {
+        var result = await _offers.TermsAsync(email, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    [HttpPost("referral-discount")]
+    public async Task<ActionResult<ApiResult<ReferralDiscountLinkDto>>> CreateReferralDiscount(
+        [FromBody] CreateReferralDiscountRequest request, CancellationToken ct)
+    {
+        var result = await _offers.CreateAsync(request.Email, request.DiscountAmount, request.RecipientEmail, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
     }
 
     [HttpGet("me")]

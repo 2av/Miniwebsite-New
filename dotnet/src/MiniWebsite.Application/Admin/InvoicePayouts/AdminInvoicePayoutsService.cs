@@ -135,6 +135,7 @@ public class AdminInvoicePayoutsService : IAdminInvoicePayoutsService
             return new InvoicePayoutRowDto(
                 invoice.Id,
                 string.IsNullOrWhiteSpace(invoice.InvoiceNumber) ? invoice.Id.ToString(CultureInfo.InvariantCulture) : invoice.InvoiceNumber,
+                PayoutAcceptanceService.BillCycleDate(invoice.ReferenceNumber),
                 string.IsNullOrWhiteSpace(user?.UserCode) ? (invoice.UserId?.ToString(CultureInfo.InvariantCulture) ?? "—") : user!.UserCode,
                 string.IsNullOrWhiteSpace(user?.Email) ? invoice.UserEmail ?? "—" : user!.Email,
                 orderTotal,
@@ -145,6 +146,7 @@ public class AdminInvoicePayoutsService : IAdminInvoicePayoutsService
                 invoice.PayoutStatus == PayoutWorkflowStatus.CorrectionRequired,
                 invoice.PayoutStatus == PayoutWorkflowStatus.PendingFinalAdminApproval,
                 invoice.PayoutStatus is PayoutWorkflowStatus.PayoutScheduled or PayoutWorkflowStatus.PaymentProcessing,
+                invoice.PayoutStatus == PayoutWorkflowStatus.PostponedToNextCycle,
                 (history ?? []).Select(e => new InvoicePayoutHistoryDto(
                     DisplayStatus(e.Status, e.Status == PayoutWorkflowStatus.PaidSuccessfully ? e.CreatedAt : null),
                     e.ActorName,

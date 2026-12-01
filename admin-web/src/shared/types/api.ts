@@ -329,6 +329,7 @@ export type ManageReferralRow = {
   partnerInvoiceApproval?: string
   partnerInvoiceApprovalTone?: string
   partnerInvoiceId?: number | null
+  partnerInvoiceNumber?: string | null
   payoutPeriod?: string
   canApprovePayout?: boolean
 }
@@ -400,6 +401,8 @@ export type CouponRow = {
   couponType: string
   createdAt?: string | null
   createdAtDisplay: string
+  startDate?: string | null
+  startDateDisplay: string
   validityDate?: string | null
   validityDateDisplay: string
   promoDiscountType: PromoDiscountType
@@ -440,6 +443,7 @@ export type UpsertCouponPayload = {
   couponName: string
   couponCode: string
   couponType: string
+  startDate: string
   validityDate: string
   promoDiscountType: PromoDiscountType
   promoDiscountValue: number

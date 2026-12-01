@@ -64,6 +64,7 @@ const COLUMNS = [
   'Coupon Code',
   'Coupon Type',
   'Date Created',
+  'Start Date',
   'Validity Date',
   'Promo Discount',
   'Usage Limit Per Coupon',
@@ -77,6 +78,7 @@ type CouponForm = {
   couponName: string
   couponCode: string
   couponType: string
+  startDate: string
   validityDate: string
   promoDiscountType: PromoDiscountType
   promoDiscountValue: string
@@ -92,6 +94,7 @@ const emptyForm: CouponForm = {
   couponName: '',
   couponCode: '',
   couponType: '',
+  startDate: '',
   validityDate: '',
   promoDiscountType: 'Amount',
   promoDiscountValue: '0',
@@ -204,6 +207,7 @@ export function CouponsPage() {
       couponName: row.couponName,
       couponCode: row.couponCode,
       couponType: COUPON_TYPES.includes(row.couponType) ? row.couponType : '',
+      startDate: toDateInput(row.startDate),
       validityDate: toDateInput(row.validityDate),
       promoDiscountType: row.promoDiscountType === 'Percentage' ? 'Percentage' : 'Amount',
       promoDiscountValue: String(row.promoDiscountValue ?? 0),
@@ -239,7 +243,9 @@ export function CouponsPage() {
     if (!form.couponName.trim()) return 'Please enter a coupon name'
     if (!COUPON_CODE_PATTERN.test(form.couponCode)) return 'Coupon code must be 4 to 20 letters or numbers'
     if (!form.couponType) return 'Please select a coupon type'
+    if (!form.startDate) return 'Please select a start date'
     if (!form.validityDate) return 'Please select a validity date'
+    if (form.startDate > form.validityDate) return 'Start date cannot be after the validity date'
     const discount = toNumber(form.promoDiscountValue)
     if (Number.isNaN(discount) || discount < 0) return 'Promo discount cannot be negative'
     if (form.promoDiscountType === 'Percentage' && discount > 100)
@@ -263,6 +269,7 @@ export function CouponsPage() {
         couponName: form.couponName.trim(),
         couponCode: form.couponCode,
         couponType: form.couponType,
+        startDate: form.startDate,
         validityDate: form.validityDate,
         promoDiscountType: form.promoDiscountType,
         promoDiscountValue: toNumber(form.promoDiscountValue),
@@ -428,6 +435,7 @@ export function CouponsPage() {
                     </TableCell>
                     <TableCell>{c.couponType}</TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{c.createdAtDisplay}</TableCell>
+                    <TableCell className="whitespace-nowrap">{c.startDateDisplay || '—'}</TableCell>
                     <TableCell
                       className={`whitespace-nowrap ${c.statusDisplay === 'Expired' ? 'text-rose-600' : ''}`}
                     >
@@ -593,10 +601,19 @@ export function CouponsPage() {
               </FormField>
             )}
 
+            <FormField label="Start Date *">
+              <Input
+                type="date"
+                max={form.validityDate || undefined}
+                value={form.startDate}
+                onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))}
+              />
+            </FormField>
+
             <FormField label="Validity Date *">
               <Input
                 type="date"
-                min={editing ? undefined : todayInput()}
+                min={form.startDate || (editing ? undefined : todayInput())}
                 value={form.validityDate}
                 onChange={(e) => setForm((f) => ({ ...f, validityDate: e.target.value }))}
               />

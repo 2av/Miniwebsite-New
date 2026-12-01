@@ -30,6 +30,9 @@ public static class ReferralCommissionRules
         public string PeriodLabel =>
             $"From {Start.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)} to {End.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)}";
 
+        public string BillCycleDate =>
+            $"{Start.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)} – {End.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)}";
+
         public string CycleLabel => EarlyCycle
             ? "11th–25th → 5th (Next Month)"
             : "26th–10th → 21st (Current Month)";

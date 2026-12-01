@@ -12,6 +12,7 @@ public interface IApplicationDbContext
     DbSet<AccountInvite> AccountInvites { get; }
     DbSet<FieldSalesDeal> FieldSalesDeals { get; }
     DbSet<ReferralEarning> ReferralEarnings { get; }
+    DbSet<ReferralOffer> ReferralOffers { get; }
     DbSet<ReferralPayment> ReferralPayments { get; }
     DbSet<PayoutStatusEvent> PayoutStatusEvents { get; }
     DbSet<Coupon> Coupons { get; }

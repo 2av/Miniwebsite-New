@@ -16,6 +16,8 @@ public class RegistrationPending : BaseEntity
     public string? IssuedPassword { get; set; }
     public string? ReferrerEmail { get; set; }
     public int? ReferrerUserId { get; set; }
+    /// <summary>Field Sales Partner discount code from the registration link, when one was used.</summary>
+    public string? OfferCode { get; set; }
     public required string Otp { get; set; }
     public DateTime ExpiresAt { get; set; }
     public bool IsConsumed { get; set; }

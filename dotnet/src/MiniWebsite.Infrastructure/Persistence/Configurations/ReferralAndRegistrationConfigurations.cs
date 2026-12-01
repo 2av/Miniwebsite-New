@@ -19,6 +19,7 @@ public class RegistrationPendingConfiguration : IEntityTypeConfiguration<Registr
         builder.Property(x => x.PasswordHash).HasMaxLength(255).IsRequired();
         builder.Property(x => x.IssuedPassword).HasMaxLength(255);
         builder.Property(x => x.ReferrerEmail).HasMaxLength(255);
+        builder.Property(x => x.OfferCode).HasMaxLength(16);
         builder.Property(x => x.Otp).HasMaxLength(10).IsRequired();
         builder.HasIndex(x => new { x.Email, x.Role });
         builder.HasIndex(x => x.ReferrerUserId);
@@ -55,5 +56,20 @@ public class FieldSalesDealConfiguration : IEntityTypeConfiguration<FieldSalesDe
         builder.HasIndex(x => x.UserId);
         builder.HasIndex(x => new { x.UserId, x.DealDate });
         builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class ReferralOfferConfiguration : IEntityTypeConfiguration<ReferralOffer>
+{
+    public void Configure(EntityTypeBuilder<ReferralOffer> builder)
+    {
+        builder.ToTable("referral_offers");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Code).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.DiscountAmount).HasPrecision(12, 2);
+        builder.Property(x => x.RecipientEmail).HasMaxLength(255);
+        builder.HasIndex(x => x.Code).IsUnique();
+        builder.HasIndex(x => x.ReferrerUserId);
+        builder.HasOne(x => x.ReferrerUser).WithMany().HasForeignKey(x => x.ReferrerUserId).OnDelete(DeleteBehavior.Cascade);
     }
 }

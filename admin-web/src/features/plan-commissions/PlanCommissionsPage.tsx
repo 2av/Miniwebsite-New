@@ -81,6 +81,7 @@ const emptyForm: FormState = {
 }
 
 const GRID_HEADERS = [
+  'Role',
   'Commission Name',
   'Original Price',
   'List Price',

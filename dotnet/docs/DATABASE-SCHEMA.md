@@ -144,6 +144,7 @@ A stored value outside that list is rewritten to the normal default before the c
 | user_joining_deals | InvoiceId | invoices.Id | Set null | No |
 | referral_earnings | CouponId | coupons.Id | Set null | No |
 | referral_earnings | InvoiceId | invoices.Id | Set null | No |
+| referral_offers | ReferrerUserId | users.Id | Cascade | Yes |
 | referral_earnings | ReferrerUserId | users.Id | Set null | No |
 | referral_earnings | ReferredUserId | users.Id | Set null | No |
 | referral_payments | ReferralEarningId | referral_earnings.Id | Restrict | Yes |
@@ -358,6 +359,7 @@ Entity `Coupon`. Primary key `Id`. Indexes: INDEX(CouponCode) | INDEX(RoleId).
 | PromoDiscountType | varchar(20) | No |
 | PromoDiscountValue | decimal(12,2) | No |
 | RoleId | int | Yes |
+| StartDate | datetime(6) | Yes |
 | Status | varchar(20) | No |
 | UsageLimitPerCoupon | int | No |
 | UsageLimitPerUser | int | No |
@@ -774,6 +776,20 @@ Entity `ProductCategory`. Primary key `Id`.
 | Tags | longtext | Yes |
 | UpdatedAt | datetime(6) | Yes |
 
+### referral_offers
+Entity `ReferralOffer`. Primary key `Id`. Indexes: UNIQUE(Code) | INDEX(ReferrerUserId).
+
+A Field Sales Partner discount attached to a customer registration link. `DiscountAmount` is rupees off the plan price before GST, and it is taken from that partner's commission. `RecipientEmail` is set only when the link was emailed to one address.
+
+| Column | Type | Null |
+|---|---|---|
+| Id | int identity | No |
+| Code | varchar(16) | No |
+| CreatedAt | datetime(6) | No |
+| DiscountAmount | decimal(12,2) | No |
+| RecipientEmail | varchar(255) | Yes |
+| ReferrerUserId | int | No |
+
 ### referral_earnings
 Entity `ReferralEarning`. Primary key `Id`. Indexes: UNIQUE(CommissionCode) | INDEX(CouponId) | INDEX(InvoiceId) | INDEX(ReferredEmail) | INDEX(ReferredUserId) | INDEX(ReferrerEmail) | INDEX(ReferrerUserId).
 
@@ -787,6 +803,7 @@ Entity `ReferralEarning`. Primary key `Id`. Indexes: UNIQUE(CommissionCode) | IN
 | DeferredPayoutKey | varchar(40) | Yes |
 | InvoiceId | int | Yes |
 | IsCollaboration | varchar(10) | No |
+| PartnerDiscount | decimal(12,2) | No |
 | PaymentDate | datetime(6) | Yes |
 | PayoutAcceptance | varchar(40) | Yes |
 | PayoutInvoiceId | int | Yes |
@@ -856,6 +873,7 @@ Entity `RegistrationPending`. Primary key `Id`. Indexes: INDEX(ReferrerUserId) |
 | IsDeleted | tinyint(1) | No |
 | IssuedPassword | varchar(255) | Yes |
 | LastName | varchar(100) | No |
+| OfferCode | varchar(16) | Yes |
 | Otp | varchar(10) | No |
 | PasswordHash | varchar(255) | No |
 | Phone | varchar(25) | No |

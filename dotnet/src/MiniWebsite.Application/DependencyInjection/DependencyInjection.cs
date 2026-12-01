@@ -74,6 +74,7 @@ public static class DependencyInjection
         services.AddScoped<IPublicSiteService, PublicSiteService>();
         services.AddScoped<IPublicCardService, PublicCardService>();
         services.AddScoped<IPortalService, PortalService>();
+        services.AddScoped<IReferralOfferService, ReferralOfferService>();
         services.AddScoped<IUploadedFileTracker, UploadedFileTracker>();
         services.AddScoped<IAdminFilesService, AdminFilesService>();
         services.AddScoped<IDbProfileCheckoutService, DbProfileCheckoutService>();

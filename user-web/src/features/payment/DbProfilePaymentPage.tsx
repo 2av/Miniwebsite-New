@@ -1,8 +1,21 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiGet, apiSend, ApiError } from '@/shared/api/client'
 import { getAuthSession, LOGIN_PATH } from '@/shared/auth/session'
 import { clearPendingProfile, readPendingProfile, setCardInProcess, stepPath } from '@/features/website/cardContext'
+import {
+  AgreeRow,
+  BillingFields,
+  BillingHeader,
+  BillingShell,
+  PolicyLink,
+  ProceedButton,
+  PromoRow,
+  QuoteBox,
+  TrustRow,
+  quoteFromOffered,
+  wholeInr,
+} from '@/features/payment/BillingCheckout'
 
 type Billing = {
   name: string
@@ -39,20 +52,9 @@ type PageData = {
   plans: Plan[]
 }
 
-type Quote = {
-  original: number
-  discount: number
-  subTotal: number
-  cgst: number
-  sgst: number
-  igst: number
-  total: number
-}
-
 type RazorpayCtor = new (options: Record<string, unknown>) => { open: () => void }
 
-const fieldClass =
-  'h-11 w-full rounded-lg border border-[#D9DEE7] bg-white px-3 text-[15px] text-[#1F2937] outline-none placeholder:text-[#9CA3AF] focus:border-[#1E3A8A] focus:ring-2 focus:ring-[#1E3A8A]/15'
+const QR_STAND = 50
 
 function pick<T>(obj: Record<string, unknown>, camel: string, pascal: string): T {
   return (obj[camel] ?? obj[pascal]) as T
@@ -104,49 +106,6 @@ function normalizePage(raw: unknown): PageData {
   }
 }
 
-function rupees(value: number) {
-  return Math.round(value * 100) / 100
-}
-
-function percent(amount: number, rate: number) {
-  return Math.round(amount * rate) / 100
-}
-
-function inr(value: number, digits = 2) {
-  return `₹${value.toLocaleString('en-IN', {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  })}`
-}
-
-function wholeInr(value: number) {
-  return `₹${Math.round(value).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
-}
-
-/** Same split as the API: Haryana is intra-state (CGST + SGST), every other state is IGST. */
-function buildQuote(plan: Plan, promoDiscount: number, state: string, sellerState: string): Quote {
-  const original = rupees(plan.originalPrice)
-  const offered = rupees(plan.offeredPrice)
-  const base = offered > original ? offered : original
-  let promo = rupees(promoDiscount)
-  if (promo < 0) promo = 0
-  if (promo > offered) promo = offered
-  const subTotal = rupees(offered - promo)
-  const intra = state.trim().toLowerCase() === sellerState.trim().toLowerCase()
-  const cgst = intra ? percent(subTotal, 9) : 0
-  const sgst = intra ? percent(subTotal, 9) : 0
-  const igst = intra ? 0 : percent(subTotal, 18)
-  return {
-    original: base,
-    discount: rupees(base - offered + promo),
-    subTotal,
-    cgst,
-    sgst,
-    igst,
-    total: rupees(subTotal + cgst + sgst + igst),
-  }
-}
-
 function loadRazorpay() {
   const existing = (window as Window & { Razorpay?: RazorpayCtor }).Razorpay
   if (existing) return Promise.resolve(existing)
@@ -190,6 +149,7 @@ export function DbProfilePaymentPage() {
   const [promoDiscount, setPromoDiscount] = useState(0)
   const [promoNote, setPromoNote] = useState<string | null>(null)
   const [agreed, setAgreed] = useState(false)
+  const [qrStand, setQrStand] = useState(false)
   const [busy, setBusy] = useState(false)
   const [paid, setPaid] = useState(false)
 
@@ -235,8 +195,8 @@ export function DbProfilePaymentPage() {
   const plan = page?.plans.find((p) => p.id === planId) ?? null
   const sellerState = page?.sellerState || 'Haryana'
   const quote = useMemo(
-    () => (plan ? buildQuote(plan, promoDiscount, state, sellerState) : null),
-    [plan, promoDiscount, state, sellerState],
+    () => (plan ? quoteFromOffered(plan.offeredPrice, promoDiscount, state, sellerState, qrStand ? QR_STAND : 0) : null),
+    [plan, promoDiscount, state, sellerState, qrStand],
   )
 
   async function applyPromo() {
@@ -291,6 +251,7 @@ export function DbProfilePaymentPage() {
         agreed,
         compName: pending?.compName,
         displayName: pending?.displayName,
+        includeQrStand: qrStand,
       })
       const data = (res.data ?? {}) as Record<string, unknown>
       if (Boolean(pick(data, 'paymentCompleted', 'PaymentCompleted'))) {
@@ -337,14 +298,14 @@ export function DbProfilePaymentPage() {
 
   if (!session?.email) {
     return (
-      <Shell>
+      <BillingShell>
         <p className="px-6 py-10 text-center text-[#4B5563]">
           Please log in to pay for your DB Profile.{' '}
           <Link className="font-semibold text-[#0B1F6E]" to={LOGIN_PATH}>
             Log in
           </Link>
         </p>
-      </Shell>
+      </BillingShell>
     )
   }
 
@@ -364,43 +325,33 @@ export function DbProfilePaymentPage() {
 
   if (isNew && !pending) {
     return (
-      <Shell>
+      <BillingShell>
         <p className="px-6 py-10 text-center text-[#4B5563]">
           Enter the business name and business URL before payment.{' '}
           <Link className="font-semibold text-[#0B1F6E]" to="/website/business-name?new=1">
             Back to Business Name
           </Link>
         </p>
-      </Shell>
+      </BillingShell>
     )
   }
 
   if (!cardId && !isNew) {
     return (
-      <Shell>
+      <BillingShell>
         <p className="px-6 py-10 text-center text-[#4B5563]">
           Open Pay Now from your DB Profile to continue.{' '}
           <Link className="font-semibold text-[#0B1F6E]" to="/dashboard">
             Back to dashboard
           </Link>
         </p>
-      </Shell>
+      </BillingShell>
     )
   }
 
   return (
-    <Shell>
-      <header className="bg-[#0B1F6E] px-5 py-5 text-center text-white">
-        <div className="mx-auto mb-2 flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#0B1F6E]">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
-            <path d="M7 3.5h7.2L19 8.2V20.5H7V3.5Z" stroke="currentColor" strokeWidth="1.6" />
-            <path d="M14 3.8V8.4H18.6" stroke="currentColor" strokeWidth="1.6" />
-            <path d="M9.5 12h5M9.5 15.2h5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
-        </div>
-        <h1 className="text-[22px] font-bold leading-tight">Billing & GST Details</h1>
-        <p className="mt-1 text-sm text-white/80">Please fill in your details to proceed with the payment.</p>
-      </header>
+    <BillingShell>
+      <BillingHeader />
 
       {loading ? <p className="px-6 py-10 text-center text-[#6B7280]">Loading plans…</p> : null}
 
@@ -429,22 +380,22 @@ export function DbProfilePaymentPage() {
 
       {!loading && page && !page.alreadyPaid && !paid ? (
         <div className="space-y-4 px-4 py-5 sm:px-5">
-          <label className="block">
-            <span className="mb-1 block text-[11px] font-semibold tracking-wide text-[#6B7280]">ENTER GST NUMBER (OPTIONAL)</span>
-            <input className={fieldClass} value={gstNumber} onChange={(e) => setGstNumber(e.target.value.toUpperCase())} />
-          </label>
-          <input className={fieldClass} placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-          <input className={fieldClass} placeholder="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <input className={fieldClass} placeholder="Phone" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-          <input className={fieldClass} placeholder="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
-          <div className="grid grid-cols-2 gap-3">
-            <input className={fieldClass} placeholder="State" value={state} onChange={(e) => setState(e.target.value)} />
-            <input className={fieldClass} placeholder="City" value={city} onChange={(e) => setCity(e.target.value)} />
-          </div>
-          <input className={fieldClass} placeholder="Pin Code" inputMode="numeric" value={pincode} onChange={(e) => setPincode(e.target.value)} />
+          <BillingFields
+            values={{ gstNumber, name, email, phone, address, state, city, pincode }}
+            onChange={(patch) => {
+              if (patch.gstNumber != null) setGstNumber(patch.gstNumber)
+              if (patch.name != null) setName(patch.name)
+              if (patch.email != null) setEmail(patch.email)
+              if (patch.phone != null) setPhone(patch.phone)
+              if (patch.address != null) setAddress(patch.address)
+              if (patch.state != null) setState(patch.state)
+              if (patch.city != null) setCity(patch.city)
+              if (patch.pincode != null) setPincode(patch.pincode)
+            }}
+          />
 
           <div className="pt-2 text-center">
-            <p className="text-[11px] font-semibold tracking-[0.14em] text-[#9CA3AF]">CHOOSE YOUR PLAN</p>
+            <p className="text-[11px] font-semibold tracking-[0.16em] text-[#9CA3AF]">CHOOSE YOUR PLAN</p>
           </div>
 
           <div className="flex items-start gap-2 rounded-lg bg-[#FFF7ED] px-3 py-2 text-sm text-[#C2410C]">
@@ -460,6 +411,9 @@ export function DbProfilePaymentPage() {
             <div className="space-y-3">
               {page.plans.map((item) => {
                 const selected = item.id === planId
+                const months = item.validityMonths && item.validityMonths > 0 ? item.validityMonths : 0
+                const perMonth = months > 0 ? Math.round(item.offeredPrice / months) : null
+                const save = Math.max(0, item.originalPrice - item.offeredPrice)
                 return (
                   <label
                     key={item.id}
@@ -482,29 +436,35 @@ export function DbProfilePaymentPage() {
                         <div className="flex items-start justify-between gap-3">
                           <div>
                             <p className="font-semibold text-[#111827]">{item.validityLabel}</p>
-                            {item.perMonthApprox != null ? (
-                              <p className="text-xs text-[#6B7280]">Rs {Math.round(item.perMonthApprox)}/month approx.</p>
+                            {perMonth != null ? (
+                              <p className="text-xs text-[#6B7280]">Rs {perMonth}/month approx.</p>
                             ) : null}
                             {item.lockLabel ? (
-                              <span className="mt-1 inline-block rounded-full bg-[#1D4ED8] px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">
+                              <span className="mt-1 inline-flex items-center gap-1 rounded bg-[#1D4ED8] px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">
+                                <span aria-hidden>🔖</span>
                                 {item.lockLabel}
                               </span>
                             ) : null}
                           </div>
                           <div className="text-right">
-                            {item.saveAmount > 0 ? (
-                              <p className="text-sm text-[#9CA3AF] line-through">{wholeInr(item.originalPriceGst)}</p>
-                            ) : null}
-                            <p className="text-xl font-bold text-[#F97316]">{wholeInr(item.offeredPriceGst)}</p>
-                            {item.saveAmount > 0 ? (
-                              <p className="text-xs font-semibold text-[#16A34A]">Save Rs {Math.round(item.saveAmount)}</p>
-                            ) : null}
-                            {item.badge ? (
-                              <span
-                                className={`mt-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white ${item.badge === 'BEST VALUE' ? 'bg-[#F97316]' : 'bg-[#16A34A]'}`}
-                              >
-                                {item.badge}
+                            {item.badge === 'BEST VALUE' ? (
+                              <span className="mb-1 inline-flex items-center gap-1 rounded bg-[#F97316] px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white">
+                                ★ BEST VALUE
                               </span>
+                            ) : null}
+                            {save > 0 ? (
+                              <p className="text-sm text-[#9CA3AF] line-through">{wholeInr(item.originalPrice)}</p>
+                            ) : null}
+                            <div className="flex items-center justify-end gap-2">
+                              {save > 0 ? (
+                                <span className="rounded-full bg-[#16A34A] px-2 py-0.5 text-[10px] font-bold text-white">
+                                  Save Rs {Math.round(save)}
+                                </span>
+                              ) : null}
+                              <p className="text-xl font-bold text-[#EA580C]">{wholeInr(item.offeredPrice)}</p>
+                            </div>
+                            {item.badge === 'MAXIMUM SAVINGS' ? (
+                              <p className="text-[10px] font-bold tracking-wide text-[#16A34A]">MAXIMUM SAVINGS</p>
                             ) : null}
                           </div>
                         </div>
@@ -516,97 +476,59 @@ export function DbProfilePaymentPage() {
             </div>
           )}
 
-          {quote ? (
-            <div className="rounded-xl bg-[#F8FAFC] px-4 py-3 text-sm">
-              <Row label="Original Price" value={inr(quote.original)} />
-              <Row label="Discount" value={inr(quote.discount)} />
-              <Row label="Sub Total" value={inr(quote.subTotal)} />
-              <Row label="CGST (9%)" value={inr(quote.cgst)} />
-              <Row label="SGST (9%)" value={inr(quote.sgst)} />
-              <Row label="IGST (18%)" value={inr(quote.igst)} />
-              <div className="mt-2 flex items-center justify-between border-t border-[#E5E7EB] pt-2 text-base font-bold text-[#0B1F6E]">
-                <span>Final Total:</span>
-                <span>{inr(quote.total)}</span>
-              </div>
+          <label className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 ${qrStand ? 'border-[#16A34A] bg-[#F0FDF4]' : 'border-[#86EFAC] bg-white'}`}>
+            <QrStandArt />
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-semibold text-[#16A34A]">Optional Add-on</p>
+              <p className="font-semibold text-[#111827]">Get 2 Personalised QR Stands for Your Business</p>
+              <p className="text-xs text-[#6B7280]">Display your business QR code at your shop, counter or office.</p>
+              <p className="mt-1 text-sm font-semibold text-[#111827]">₹ 50 + applicable taxes</p>
             </div>
-          ) : null}
-
-          <div className="flex gap-2">
-            <div className="relative min-w-0 flex-1">
-              <span className="pointer-events-none absolute top-3 left-3 text-[#9CA3AF]" aria-hidden>
-                🏷
-              </span>
-              <input
-                className={`${fieldClass} pl-9`}
-                placeholder="Enter promo code"
-                value={promoInput}
-                onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
-              />
-            </div>
-            <button
-              type="button"
-              className="h-11 shrink-0 rounded-lg bg-[#0B1F6E] px-4 text-sm font-semibold text-white disabled:opacity-60"
-              disabled={busy || !plan}
-              onClick={applyPromo}
-            >
-              Apply
-            </button>
-          </div>
-          {promoNote ? <p className="text-sm text-[#4B5563]">{promoNote}</p> : null}
-
-          <label className="flex items-start gap-2 text-sm text-[#374151]">
-            <input type="checkbox" className="mt-1 h-4 w-4 accent-[#0B1F6E]" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-            <span>
-              I have read and agree to the{' '}
-              <Link className="font-semibold text-[#0B1F6E] underline" to="/terms-conditions" target="_blank">
-                Terms, Conditions & Refund Policy
-              </Link>{' '}
-              and{' '}
-              <Link className="font-semibold text-[#0B1F6E] underline" to="/privacy-policy" target="_blank">
-                Privacy Policy
-              </Link>
-              .
+            <span className="flex shrink-0 flex-col items-center gap-1 text-center text-[11px] font-semibold text-[#374151]">
+              <input type="checkbox" className="h-4 w-4 accent-[#16A34A]" checked={qrStand} onChange={(e) => setQrStand(e.target.checked)} />
+              Add to
+              <br />
+              My Order
             </span>
           </label>
 
+          {quote ? <QuoteBox quote={quote} /> : null}
+
+          <PromoRow
+            value={promoInput}
+            onChange={setPromoInput}
+            onApply={() => void applyPromo()}
+            disabled={busy || !plan}
+            note={promoNote}
+          />
+
+          <AgreeRow checked={agreed} onChange={setAgreed}>
+            I have read and agree to the <PolicyLink to="/terms-conditions">MW Terms, Conditions & Refund Policy</PolicyLink> and{' '}
+            <PolicyLink to="/privacy-policy">MW Privacy Policy</PolicyLink>.
+          </AgreeRow>
+
           {error ? <p className="text-sm text-[#B91C1C]">{error}</p> : null}
 
-          <button
-            type="button"
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#F5B400] text-sm font-bold tracking-wide text-[#1F2937] disabled:opacity-60"
-            disabled={busy || !plan || !agreed}
-            onClick={proceed}
-          >
-            <span aria-hidden>🔒</span>
-            {busy ? 'PLEASE WAIT…' : 'PROCEED TO PAY'}
-          </button>
-
-          <div className="grid grid-cols-3 gap-2 pt-1 text-center text-[11px] text-[#6B7280]">
-            <p>100% Secure Payments</p>
-            <p>SSL Encrypted</p>
-            <p>Your Data is Safe</p>
-          </div>
+          <ProceedButton busy={busy} disabled={busy || !plan || !agreed} onClick={() => void proceed()} />
+          <TrustRow />
         </div>
       ) : null}
-    </Shell>
+    </BillingShell>
   )
 }
 
-function Shell({ children }: { children: ReactNode }) {
+function QrStandArt() {
   return (
-    <div className="min-h-screen bg-[#EEF2F7] px-3 py-6 font-[Poppins,sans-serif] text-[#1F2937]">
-      <div className="mx-auto w-full max-w-[460px] overflow-hidden rounded-2xl bg-white shadow-[0_12px_40px_rgba(15,23,42,0.12)]">
-        {children}
-      </div>
-    </div>
-  )
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between py-1 text-[#374151]">
-      <span>{label}</span>
-      <span>{value}</span>
-    </div>
+    <svg width="72" height="56" viewBox="0 0 72 56" aria-hidden className="shrink-0">
+      <rect x="4" y="10" width="28" height="36" rx="3" fill="#E0F2FE" stroke="#0284C7" />
+      <rect x="8" y="16" width="8" height="8" fill="#0F172A" />
+      <rect x="18" y="16" width="8" height="8" fill="#0F172A" />
+      <rect x="8" y="28" width="8" height="8" fill="#0F172A" />
+      <rect x="18" y="28" width="4" height="4" fill="#0F172A" />
+      <path d="M18 46h28l6-30H24l-6 30Z" fill="#F8FAFC" stroke="#0284C7" />
+      <rect x="30" y="22" width="7" height="7" fill="#0F172A" />
+      <rect x="40" y="22" width="7" height="7" fill="#0F172A" />
+      <rect x="30" y="32" width="7" height="7" fill="#0F172A" />
+    </svg>
   )
 }

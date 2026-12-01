@@ -265,7 +265,9 @@ public sealed class DataSeeder : IDataSeeder
                 continue;
             }
 
-            if (!EmailLibraryCatalog.ShouldReplaceLegacy(row.TemplateKey, row.Name, row.Subject))
+            var systemCopy = string.IsNullOrWhiteSpace(row.UpdatedBy)
+                || string.Equals(row.UpdatedBy, "system", StringComparison.OrdinalIgnoreCase);
+            if (!systemCopy && !EmailLibraryCatalog.ShouldReplaceLegacy(row.TemplateKey, row.Name, row.Subject))
                 continue;
 
             row.Name = def.Name;
