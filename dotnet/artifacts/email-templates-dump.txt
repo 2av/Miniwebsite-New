@@ -1,0 +1,186 @@
+===== ID=1 KEY=registration_otp UPDATEDBY=system =====
+NAME=CE-02 — Email Verification OTP
+<p>Dear {{first_name}},</p><p>Use the following one-time password (OTP) to verify your email address for your ShareBizz account:</p><p><strong>{{otp}}</strong></p><p>This OTP is valid for {{otp_validity}}. Please do not share it with anyone.</p><p>If you did not initiate this request, you can ignore this email. If you believe someone is trying to access your account, contact {{support_email}}.</p><p>Regards,<br>ShareBizz<br>This is an automated email. Please do not reply.</p>
+
+===== ID=2 KEY=customer_welcome UPDATEDBY=system =====
+NAME=CE-03 — Registration Successful / Welcome
+<p>Dear {{first_name}},</p><p>Welcome to ShareBizz!</p><p>Your registration as a {{user_type}} has been completed successfully.</p>{{next_steps_block}}<p>You can access your account here:</p><p><a href="{{login_link}}">{{login_link}}</a></p>{{payment_block}}<p>We recommend keeping your account details secure and completing any pending onboarding steps shown in your Dashboard.</p><p>If you need assistance, contact {{support_email}}.</p><p>We're glad to have you with ShareBizz.</p><p>Regards,<br>{{sender_name}}<br>ShareBizz<br>{{website}}</p>
+
+===== ID=3 KEY=franchisee_welcome UPDATEDBY=system =====
+NAME=Franchisee Welcome (with payment)
+<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+  <p>Hi <strong>{{name}}</strong>,</p>
+  <p>Thank you for registering as a franchise with ShareBizz.</p>
+  <p>Your franchise account has been successfully created.</p>
+  <div style="background:#f8f9fa;border:1px solid #dee2e6;border-radius:8px;padding:20px;margin:20px 0;">
+    <h3 style="margin-top:0;">Your Login Details</h3>
+    <p><strong>Email ID:</strong> {{email}}</p>
+    <p><strong>Password:</strong> {{password}}</p>
+    <p><a href="{{login_url}}">Click here to login</a></p>
+  </div>
+  <p><strong>1. Pay the One-Time Franchise Fee</strong><br>Amount: ₹30,000 + 18% GST = ₹35,400<br><a href="{{payment_url}}">Click to Pay</a></p>
+  <p><strong>2.</strong> Complete document verification from your Dashboard.</p>
+  <p><strong>3.</strong> After verification, access your Marketing Kit from the dashboard.</p>
+  <p>Best regards,<br>Team ShareBizz</p>
+</div>
+
+===== ID=4 KEY=franchisee_welcome_no_payment UPDATEDBY=system =====
+NAME=Franchisee Welcome (no payment)
+<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+  <p>Hi <strong>{{name}}</strong>,</p>
+  <p>Thank you for registering as a franchise with ShareBizz.</p>
+  <div style="background:#f8f9fa;border:1px solid #dee2e6;border-radius:8px;padding:20px;margin:20px 0;">
+    <h3 style="margin-top:0;">Your Login Details</h3>
+    <p><strong>Email ID:</strong> {{email}}</p>
+    <p><strong>Password:</strong> {{password}}</p>
+    <p><a href="{{login_url}}">Click here to login</a></p>
+  </div>
+  <p><strong>1.</strong> Complete document verification from your Dashboard.</p>
+  <p><strong>2.</strong> After verification, access your Marketing Kit from the dashboard.</p>
+  <p>Best regards,<br>Team ShareBizz</p>
+</div>
+
+===== ID=5 KEY=password_reset UPDATEDBY=system =====
+NAME=CE-05 — Password Reset OTP
+<p>Dear {{first_name}},</p><p>We received a request to reset the password for your ShareBizz account.</p><p>Use this OTP to verify the request:</p><p><strong>{{otp}}</strong></p><p>The OTP is valid for {{otp_validity}}. Do not share it with anyone.</p><p>If you did not request a password reset, do not share the OTP and contact {{support_email}} if you notice any unusual account activity.</p><p>Regards,<br>ShareBizz<br>This is an automated email. Please do not reply.</p>
+
+===== ID=6 KEY=team_member_welcome UPDATEDBY=system =====
+NAME=Team Member Welcome
+<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+  <p>Hi <strong>{{name}}</strong>,</p>
+  <p>Your team account has been created on ShareBizz.</p>
+  <p><strong>Email:</strong> {{email}}<br><strong>Password:</strong> {{password}}</p>
+  <p><a href="{{login_url}}">Login here</a></p>
+  <p>Thanks,<br>ShareBizz Team</p>
+</div>
+
+===== ID=7 KEY=franchisee_admin_created UPDATEDBY=system =====
+NAME=Franchisee Created by Admin
+<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+  <p>Hi <strong>{{name}}</strong>,</p>
+  <p>Your franchisee account has been created by the ShareBizz admin team.</p>
+  <p><strong>Email:</strong> {{email}}<br><strong>Password:</strong> {{password}}</p>
+  <p><a href="{{login_url}}">Login here</a></p>
+  <p>Thanks,<br>ShareBizz Team</p>
+</div>
+
+===== ID=8 KEY=collaboration_upgraded UPDATEDBY=system =====
+NAME=Collaboration Feature Enabled
+Hi {{name}},<br><br>Congratulations! The Collaborator feature has been enabled on your ShareBizz account.<br><br>You can now collaborate and grow with ShareBizz.<br><br>Thanks,<br>ShareBizz Team
+
+===== ID=9 KEY=franchise_enquiry_admin UPDATEDBY=system =====
+NAME=Franchise Enquiry (to support)
+<p><strong>Name:</strong> {{name}}</p>
+<p><strong>Email:</strong> {{email}}</p>
+<p><strong>Phone:</strong> {{phone}}</p>
+<p><strong>State:</strong> {{state}}</p>
+<p><strong>Message:</strong><br>{{message}}</p>
+
+===== ID=10 KEY=ce_01_registration_invitation UPDATEDBY=system =====
+NAME=CE-01 — Registration Invitation
+<p>Dear {{first_name}},</p><p>You are invited to register with ShareBizz as a {{user_type}}.</p><p>ShareBizz helps businesses build a professional digital presence, showcase their products or services, connect with customers and manage customer enquiries.</p><p>To get started, please complete your registration using the link below:</p><p><a href="{{registration_link}}">{{registration_link}}</a></p>{{invitation_context}}<p>If you need help with the registration process, please contact us at {{support_email}}.</p><p>Regards,<br>{{sender_name}}<br>{{website}}</p>
+
+===== ID=11 KEY=ce_04_account_credentials UPDATEDBY=system =====
+NAME=CE-04 — Account Credentials / Secure Login Setup
+<p>Dear {{first_name}},</p><p>Your ShareBizz account is ready.</p><p>Login ID: {{login_id}}</p><p>Password: {{password}}</p><p>To create or set your password securely, use this link:</p><p><a href="{{setup_link}}">{{setup_link}}</a></p><p>If this link expires before you use it, request a new secure setup link.</p><p>After setting your password, you can sign in here:</p><p><a href="{{login_link}}">{{login_link}}</a></p>{{payment_block}}<p>For your security, do not share your password or login details with anyone.</p><p>If you did not expect this account setup email, contact {{support_email}}.</p><p>Regards,<br>ShareBizz<br>This is an automated email. Please do not reply.</p>
+
+===== ID=12 KEY=ce_06_password_changed UPDATEDBY=system =====
+NAME=CE-06 — Password Changed / Security Alert
+<p>Dear {{first_name}},</p><p>The password for your ShareBizz account was changed successfully.</p><p>Change date: {{change_date}}<br>Change time: {{change_time}}</p>{{device_block}}<p>If you made this change, no action is required.</p><p>If you did not make this change, contact {{support_email}} immediately so that the team can help secure your account.</p><p>Regards,<br>ShareBizz<br>This is an automated security notification.</p>
+
+===== ID=13 KEY=ce_07_documents_received UPDATEDBY=system =====
+NAME=CE-07 — Document Submission Received
+<p>Dear {{first_name}},</p><p>We have received the following documents/details submitted through your ShareBizz Dashboard:</p>{{document_list}}<p>Submission date: {{submission_date}}<br>Reference ID: {{reference_id}}<br>Current status: {{verification_status}}</p><p>Our team will review the submitted information. You can check the latest status from the Document Verification section of your Dashboard:</p><p><a href="{{dashboard_link}}">{{dashboard_link}}</a></p><p>If any additional information is required, we will contact you.</p><p>For assistance, write to {{support_email}}.</p><p>Regards,<br>ShareBizz Support</p>
+
+===== ID=14 KEY=ce_08_documents_verified UPDATEDBY=system =====
+NAME=CE-08 — Documents Verified Successfully
+<p>Dear {{first_name}},</p><p>Your submitted documents have been reviewed and verified successfully.</p><p>Reference ID: {{reference_id}}<br>Verification date: {{approval_date}}</p><p>You can sign in to your ShareBizz Dashboard to continue with the applicable onboarding or account activities:</p><p><a href="{{dashboard_link}}">{{dashboard_link}}</a></p><p>Thank you for completing the verification process.</p><p>If you need assistance, contact {{support_email}}.</p><p>Regards,<br>ShareBizz Support</p>
+
+===== ID=15 KEY=ce_09_document_resubmission UPDATEDBY=system =====
+NAME=CE-09 — Document Resubmission Required
+<p>Dear {{first_name}},</p><p>We reviewed the information submitted for your ShareBizz account. One or more items need correction or additional information before verification can be completed.</p><p>Document / field requiring attention: {{document_name}}<br>Reason: {{reason}}<br>Action required: {{required_correction}}</p><p>Please sign in to your Dashboard and submit the corrected information in the Document Verification section:</p><p><a href="{{dashboard_link}}">{{dashboard_link}}</a></p><p>If you need help understanding the requested correction, contact {{support_email}} and mention reference {{reference_id}}.</p><p>Regards,<br>ShareBizz Support</p>
+
+===== ID=16 KEY=ce_10_payment_successful UPDATEDBY=system =====
+NAME=CE-10 — Payment Successful
+<p>Dear {{first_name}},</p><p>We have successfully received your payment for {{plan_name}}.</p><p>Payment summary:<br>Plan / product: {{plan_name}}<br>Base amount: {{base_amount}}<br>Tax: {{tax_amount}}<br>Total paid: {{total_amount}}<br>Payment date: {{payment_date}}<br>Transaction ID: {{transaction_id}}</p>{{activation_block}}<p>You can view your payment record here:</p><p><a href="{{receipt_link}}">{{receipt_link}}</a></p><p>If you have any questions about this transaction, contact {{billing_email}}.</p><p>Thank you for choosing ShareBizz.</p><p>Regards,<br>ShareBizz Billing</p>
+
+===== ID=17 KEY=ce_11_payment_failed UPDATEDBY=system =====
+NAME=CE-11 — Payment Failed / Action Required
+<p>Dear {{first_name}},</p><p>We could not confirm the payment for {{plan_name}}.</p><p>Payment status: {{payment_status}}<br>Transaction reference: {{transaction_reference}}<br>Attempt date: {{attempt_date}}</p><p>If you would like to try again, use the secure payment link below:</p><p><a href="{{payment_link}}">{{payment_link}}</a></p><p>Important: If the amount has already been debited from your bank account or payment app, please do not make another payment immediately. Contact {{billing_email}} and share the transaction reference so that the team can check the status.</p><p>For other payment assistance, contact {{billing_email}}.</p><p>Regards,<br>ShareBizz Billing</p>
+
+===== ID=18 KEY=ce_12_invoice_available UPDATEDBY=system =====
+NAME=CE-12 — Invoice / Receipt Available
+<p>Dear {{first_name}},</p><p>Your payment document is now available.</p><p>Document type: {{document_type}}<br>Document number: {{document_number}}<br>Document date: {{document_date}}<br>Plan / product: {{plan_name}}<br>Total amount: {{total_amount}}</p><p>You can view or download the document securely here:</p><p><a href="{{document_link}}">{{document_link}}</a></p><p>Please review the details and contact {{billing_email}} if you notice any discrepancy.</p><p>Regards,<br>ShareBizz Billing</p>
+
+===== ID=19 KEY=ce_13_referral_statement UPDATEDBY=system =====
+NAME=CE-13 — Commission document ready for partner review
+<p>Dear {{first_name}},</p><p>Your referral commission document for {{earnings_period}} is ready for review.</p><p>Document Type: {{document_type}}<br>Earnings Period: {{earnings_period}}<br>Eligible Referrals: {{eligible_referrals}}<br>Total Gross Earnings: {{total_gross}}<br>Initial-Sale Commission: {{initial_sale}}<br>Renewal Benefit: {{renewal_benefit}}<br>Renewal Transactions: {{renewal_transactions}}<br>Renewal Amount (Excluding GST): {{renewal_amount}}<br>Applicable GST: {{gst_amount}}<br>TDS: {{tds_amount}}<br>Net Amount for Review: {{net_amount}}</p><p>Please review your document and approve it or raise a correction request within 3 calendar days from the date of this email.</p><p>Review your document:</p><p><a href="{{document_link}}">{{document_link}}</a></p><p>Please note that the amount is subject to final Admin / Finance approval and applicable payout checks.</p><p>Regards,<br>ShareBizz Billing</p>
+
+===== ID=20 KEY=ce_14_referral_query_resolved UPDATEDBY=system =====
+NAME=CE-14 — Referral Earnings Query Resolved
+<p>Dear {{first_name}},</p><p>We have reviewed your query regarding your referral earnings.</p><p>Query reference: {{query_reference}}<br>Earnings period: {{earnings_period}}<br>Our review outcome: {{resolution_summary}}</p>{{updated_amount_block}}{{updated_statement_block}}<p>You can view the relevant statement or supporting details here:</p><p><a href="{{statement_link}}">{{statement_link}}</a></p><p>If you believe the issue has not been resolved, reply to this email with the query reference and the specific point that still needs review.</p><p>Regards,<br>ShareBizz Billing</p>
+
+===== ID=21 KEY=ce_15_referral_approved UPDATEDBY=system =====
+NAME=CE-15 — Referral Earnings Approved / Payout Scheduled
+<p>Dear {{first_name}},</p><p>Your referral commission for {{earnings_period}} has completed the required document approval and final Finance review.</p><p>Initial-Sale Commission: {{initial_sale}}<br>Renewal Benefit: {{renewal_benefit}}<br>Renewal Transactions: {{renewal_transactions}}<br>Renewal Amount (Excluding GST): {{renewal_amount}}<br>Total Gross Earnings: {{total_gross}}<br>Approved Net Payable: {{approved_net_amount}}<br>Scheduled Payout Date: {{payout_date}}<br>Payout Reference: {{payout_reference}}</p><p>The payment will be processed to your verified bank / UPI destination, subject to the applicable payment checks.</p><p>You can view your approved document here:</p><p><a href="{{document_link}}">{{document_link}}</a></p><p>Regards,<br>ShareBizz Billing</p>
+
+===== ID=22 KEY=ce_16_referral_payout UPDATEDBY=system =====
+NAME=CE-16 — Referral Payout Processed
+<p>Dear {{first_name}},</p><p>Your ShareBizz referral commission payment has been successfully processed.</p><p>Earnings Period: {{earnings_period}}<br>Initial-Sale Commission: {{initial_sale}}<br>Renewal Benefit: {{renewal_benefit}}<br>Total Gross Earnings: {{total_gross}}<br>Net Amount Paid: {{net_amount}}<br>Payment Date: {{payment_date}}<br>UTR / Transaction Reference: {{utr}}<br>Payment Destination: {{destination}}</p><p>You can view your payout history and approved commission document through your ShareBizz Dashboard.</p><p>Thank you for being a part of ShareBizz.</p><p>Regards,<br>ShareBizz Billing</p>
+
+===== ID=23 KEY=ce_17_membership_expiry UPDATEDBY=system =====
+NAME=CE-17 — Membership / Subscription Expiry Reminder
+<p>Dear {{first_name}},</p><p>This is a reminder that your {{plan_name}} is scheduled to expire on {{expiry_date}}.</p><p>Renewal details:<br>Plan: {{plan_name}}<br>Current validity ends: {{expiry_date}}<br>Applicable renewal amount: {{renewal_amount}}<br>Renewal link: <a href="{{renewal_link}}">{{renewal_link}}</a></p>{{renewal_note}}<p>Please review the plan details and complete any required renewal before the expiry date if you wish to continue the applicable paid membership or subscription.</p><p>If you have already renewed, please ignore this reminder. For billing assistance, contact {{billing_email}}.</p><p>Regards,<br>ShareBizz Billing</p>
+
+===== ID=24 KEY=ce_18_renewal_successful UPDATEDBY=system =====
+NAME=CE-18 — Membership / Subscription Renewal Successful
+<p>Dear {{first_name}},</p><p>Your renewal for {{plan_name}} has been confirmed.</p><p>Renewal summary:<br>Plan: {{plan_name}}<br>Amount paid: {{total_amount}}<br>Transaction ID: {{transaction_id}}<br>Payment date: {{payment_date}}<br>New validity: {{start_date}} to {{end_date}}</p>{{benefit_block}}<p>Your payment document is available here:</p><p><a href="{{receipt_link}}">{{receipt_link}}</a></p><p>Thank you for continuing with ShareBizz.</p><p>For assistance, contact {{billing_email}}.</p><p>Regards,<br>ShareBizz Billing</p>
+
+===== ID=25 KEY=ce_19_complimentary_benefit UPDATEDBY=system =====
+NAME=CE-19 — Complimentary DB Profile Benefit Status
+<p>Dear {{first_name}},</p><p>This email is to update you about the complimentary ShareBizz Digital Business Profile (DB Profile) benefit associated with your {{user_type}} status.</p><p>Current benefit status: {{benefit_status}}<br>Current access end date: {{current_end_date}}</p>{{benefit_policy_block}}<p>If any action is required from you, the details are provided below:</p>{{required_action_block}}<p>For clarification or assistance, contact {{support_email}}. For employee-related benefit decisions, contact {{hr_email}}.</p><p>Regards,<br>{{signoff}}</p>
+
+===== ID=26 KEY=ce_20_fst_appointment UPDATEDBY=system =====
+NAME=CE-20 — FST Appointment Letter / Employment Offer
+<p>Dear {{first_name}},</p><p>We are pleased to share your appointment details for the position of {{designation}} with {{employer_name}}.</p><p>Employee ID: {{employee_id}}<br>Designation: {{designation}}<br>Proposed joining date: {{joining_date}}<br>Reporting to: {{reporting_manager}}</p><p>Please review the appointment letter and the terms stated in it:</p><p><a href="{{appointment_letter_link}}">{{appointment_letter_link}}</a></p><p>Your employment terms, compensation, responsibilities and applicable conditions will be governed by the approved appointment letter and related company policies.</p><p>Please complete the acceptance and joining formalities described in the letter. If you have questions, contact {{hr_email}}.</p><p>Regards,<br>ShareBizz HR Team<br>{{employer_name}}</p>
+
+===== ID=27 KEY=ce_21_fst_onboarding UPDATEDBY=system =====
+NAME=CE-21 — FST Employee Onboarding / Welcome
+<p>Dear {{first_name}},</p><p>Welcome to the ShareBizz Field Sales Team!</p><p>We are pleased to have you join us.</p><p>Your employee details:<br>Employee ID: {{employee_id}}<br>Designation: {{designation}}<br>Joining date: {{joining_date}}<br>Reporting manager: {{reporting_manager}}</p><p>Please complete the following onboarding steps:</p>{{onboarding_steps}}<p>Access your assigned system or dashboard here:</p><p><a href="{{login_link}}">{{login_link}}</a></p><p>Your role responsibilities, salary and incentive terms will be as stated in your appointment letter and applicable company policies.</p><p>For onboarding assistance, contact {{hr_email}}.</p><p>Wishing you a successful journey with ShareBizz.</p><p>Regards,<br>ShareBizz HR Team</p>
+
+===== ID=28 KEY=ce_22_fst_performance_report UPDATEDBY=system =====
+NAME=CE-22 — FST Monthly Sales & Performance Report
+<p>Dear {{first_name}},</p><p>Your sales and performance report for {{reporting_period}} is ready.</p><p>Performance summary:<br>Assigned target: {{target}}<br>Achieved sales: {{achieved_sales}}<br>Target achievement: {{achievement_percentage}}<br>DB Profile sales: {{db_profile_sales}}<br>SB Franchise sales: {{sb_franchise_sales}}</p><p>You can view the detailed report here:</p><p><a href="{{report_link}}">{{report_link}}</a></p><p>Please review the figures and contact {{manager_contact}} or {{hr_email}} if you notice any discrepancy or need clarification.</p><p>Regards,<br>ShareBizz HR Team</p>
+
+===== ID=29 KEY=ce_23_fst_salary_statement UPDATEDBY=system =====
+NAME=CE-23 — FST Monthly Salary Statement
+<p>Dear {{first_name}},</p><p>Please find the salary calculation summary for {{salary_period}}.</p><p>Salary summary:<br>Fixed salary: {{fixed_salary}}<br>Eligible incentive: {{eligible_incentive}}<br>Allowances: {{allowances}}<br>Adjustments / deductions: {{adjustments}}<br>Net payable: {{net_payable}}</p><p>View the detailed salary statement securely:</p><p><a href="{{statement_link}}">{{statement_link}}</a></p><p>This is a salary calculation statement for the stated period. The final payable amount will be reflected in the approved payroll records and salary slip.</p><p>For any discrepancy, contact {{hr_email}}.</p><p>Regards,<br>ShareBizz HR Team</p>
+
+===== ID=30 KEY=ce_24_fst_salary_slip UPDATEDBY=system =====
+NAME=CE-24 — FST Salary Slip Generated
+<p>Dear {{first_name}},</p><p>Your salary slip for {{salary_month}} has been generated.</p><p>You can securely view or download it here:</p><p><a href="{{salary_slip_link}}">{{salary_slip_link}}</a></p><p>For questions about the salary slip, please contact {{hr_email}}.</p><p>Please keep your salary documents confidential and do not share the secure document link with others.</p><p>Regards,<br>ShareBizz HR Team</p>
+
+===== ID=31 KEY=ce_25_fst_salary_payment UPDATEDBY=system =====
+NAME=CE-25 — FST Salary Payment Processed
+<p>Dear {{first_name}},</p><p>Your salary payment for {{salary_period}} has been processed.</p><p>Net amount: {{net_amount}}<br>Payment date: {{payment_date}}<br>Payment reference / UTR: {{utr}}<br>Destination: {{destination}}</p><p>If the amount is not reflected in your account after the applicable bank processing period, please contact {{hr_email}} with the payment reference.</p><p>Regards,<br>ShareBizz HR Team</p>
+
+===== ID=32 KEY=ce_26_fst_target_update UPDATEDBY=system =====
+NAME=CE-26 — FST Sales Target / Performance Update
+<p>Dear {{first_name}},</p><p>Here is your sales performance update for {{review_period}}.</p><p>Assigned target: {{assigned_target}}<br>Sales achieved: {{achieved_sales}}<br>Target achievement: {{achievement_percentage}}<br>Remaining target: {{remaining_target}}</p>{{manager_feedback_block}}<p>Please review the figures and connect with {{reporting_manager}} if you need clarification or would like to discuss your action plan.</p><p>Regards,<br>ShareBizz HR Team</p>
+
+===== ID=33 KEY=se_01_referral_activation UPDATEDBY=system =====
+NAME=SE-01 — SBU 30-Day Referral Feature Activation
+<p>Dear {{first_name}},</p><p>Your ShareBizz account is now eligible for access to the referral-related features in your Dashboard.</p><p>You can now explore the available referral tools, review the applicable programme information and share the relevant ShareBizz referral links with prospective customers.</p><p>Open your Dashboard:</p><p><a href="{{dashboard_link}}">{{dashboard_link}}</a></p><p>Read the referral programme details:</p><p><a href="{{programme_link}}">{{programme_link}}</a></p><p>Please review the applicable programme terms before sharing any referral link. Referral earnings, where applicable, are subject to the programme rules and verification.</p><p>For assistance, contact {{support_email}}.</p><p>Regards,<br>ShareBizz Support</p>
+
+===== ID=34 KEY=se_02_prospect_otp UPDATEDBY=system =====
+NAME=SE-02 — Prospect Email OTP for FST Registration
+<p>Dear {{first_name}},</p><p>{{fst_name}}, a ShareBizz Field Sales Team employee, has initiated your {{registration_type}} registration as part of the employee's on-ground sales and customer onboarding work for ShareBizz.</p><p>To verify that you own this email address, enter the following OTP:</p><p><strong>{{otp}}</strong></p><p>This OTP is valid for {{otp_validity}}. Do not share it with anyone.</p><p>If you requested this registration, enter the OTP in the registration process to continue.</p><p>If you did not request or authorise this registration, do not share the OTP and contact {{support_email}}.</p><p>Regards,<br>ShareBizz<br>This is an automated verification email. Please do not reply.</p>
+
+===== ID=35 KEY=se_03_prospect_login_payment UPDATEDBY=system =====
+NAME=SE-03 — Prospect Login Details and Payment Link
+<p>Dear {{first_name}},</p><p>Your email address has been verified and your {{registration_type}} registration entry, initiated by the ShareBizz Field Sales Team employee assisting you, has been recorded.</p><p>Your account details:</p><p>Login ID: {{login_id}}<br>Password: {{password}}<br>Secure password setup: <a href="{{setup_link}}">{{setup_link}}</a></p><p>Login page: <a href="{{login_link}}">{{login_link}}</a></p><p>To complete the applicable purchase, please use the payment link below:</p><p><a href="{{payment_link}}">{{payment_link}}</a></p><p>Plan / product: {{plan_name}}</p>{{amount_block}}<p>Please complete the remaining onboarding steps shown in your account after payment.</p><p>If you have questions about registration or payment, contact {{support_email}} or {{billing_email}}, as applicable.</p><p>Regards,<br>ShareBizz Team</p>
+
+===== ID=36 KEY=se_04_fst_complimentary_decision UPDATEDBY=system =====
+NAME=SE-04 — FST Complimentary DB Profile Continuation
+<p>Dear {{first_name}},</p><p>Your initial complimentary ShareBizz Digital Business Profile (DB Profile) access is scheduled to end on {{end_date}}.</p><p>Following the applicable internal review, the decision regarding continuation is:</p>{{hr_decision}}{{continued_block}}{{not_continued_block}}{{under_review_block}}<p>For questions, please contact {{hr_email}}.</p><p>Regards,<br>ShareBizz HR Team</p>
+

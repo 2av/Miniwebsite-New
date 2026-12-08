@@ -510,6 +510,102 @@ public class PortalService : IPortalService
             row.TotalAmount, row.BillingGstNumber, "Use /html endpoint to download printable invoice."));
     }
 
+    public async Task<ApiResult<BillingInvoicesDto>> GetBillingInvoicesAsync(string email, CancellationToken ct = default)
+    {
+        var userId = await _db.FindUserIdAsync(email, ct);
+        if (userId == null) return ApiResult<BillingInvoicesDto>.Fail("User not found.");
+        var emailKey = email.Trim().ToLowerInvariant();
+
+        var rows = await _db.Invoices.AsNoTracking()
+            .Where(i => i.UserId == userId || i.BillingEmail.ToLower() == emailKey)
+            .OrderByDescending(i => i.InvoiceDate)
+            .ThenByDescending(i => i.Id)
+            .ToListAsync(ct);
+
+        var membership = rows
+            .Where(i => i.UserId == userId || string.Equals(i.BillingEmail, emailKey, StringComparison.OrdinalIgnoreCase))
+            .Where(IsMembershipInvoice)
+            .Select(i =>
+            {
+                var when = i.InvoiceDate.Year > 1 ? i.InvoiceDate : i.CreatedAt ?? AppClock.Now;
+                var plan = FirstText(i.PlanName, i.ServiceName, "Membership");
+                var validity = (i.PlanValidity ?? "").Trim();
+                if (validity.Length > 0 && !plan.Contains(validity, StringComparison.OrdinalIgnoreCase))
+                    plan = plan + " – " + validity;
+                return new MembershipInvoiceRowDto(
+                    i.Id,
+                    when.Year,
+                    i.InvoiceNumber,
+                    FormatDate(when) ?? "",
+                    plan,
+                    i.TotalAmount,
+                    MembershipPaymentLabel(i.PaymentStatus));
+            })
+            .ToList();
+
+        var self = rows
+            .Where(i => i.UserId == userId && i.PaymentType == ReferralCommissionRules.PaymentType)
+            .Select(i =>
+            {
+                var status = string.IsNullOrWhiteSpace(i.PayoutStatus) ? i.PaymentStatus : i.PayoutStatus;
+                if (!PayoutWorkflowStatus.ShownToPartner(status)) return null;
+                var doc = ReferralCommissionInvoiceFactory.Read(i.CommissionSnapshot);
+                var when = i.InvoiceDate.Year > 1 ? i.InvoiceDate : i.CreatedAt ?? AppClock.Now;
+                return new SelfInvoiceRowDto(
+                    i.Id,
+                    i.InvoiceNumber,
+                    doc?.InvoiceDate ?? FormatDate(when) ?? "",
+                    doc?.EarningsPeriod ?? i.ServiceDescription ?? "",
+                    doc?.FinancialYear ?? "",
+                    doc?.NetPayable ?? i.FinalAmount,
+                    status ?? "");
+            })
+            .Where(row => row != null)
+            .Cast<SelfInvoiceRowDto>()
+            .ToList();
+
+        return ApiResult<BillingInvoicesDto>.Ok(new BillingInvoicesDto(membership, self));
+    }
+
+    private static bool IsMembershipInvoice(Invoice invoice)
+    {
+        if (string.Equals(invoice.PaymentType, ReferralCommissionRules.PaymentType, StringComparison.Ordinal))
+            return false;
+        if (string.Equals(invoice.PaymentType, PlanCommissionValues.CategoryDbProfile, StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (string.Equals(invoice.PaymentType, PlanCommissionValues.CategoryMembership, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(invoice.PaymentType, "franchisee", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var service = (invoice.ServiceName ?? "").Trim();
+        if (service is "Franchisee Registration Fees" or "Franchisee Registration"
+            or "DM Membership fees" or "Franchisee Partner Plan Fees"
+            or "Digital Marketing Partner Plan Fees" or "Field Sales Partner Plan Fees"
+            or "Print Shop Partner Plan Fees" or "Membership Plan Fees" or "Membership fees")
+            return true;
+
+        return (invoice.ReferenceNumber ?? "").StartsWith("FRAN", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string MembershipPaymentLabel(string? status) => (status ?? "").Trim().ToLowerInvariant() switch
+    {
+        "success" or "paid" => "Paid",
+        "failed" => "Failed",
+        "refunded" => "Refunded",
+        "rejected" => "Rejected",
+        _ => "Pending",
+    };
+
+    private static string FirstText(params string?[] values)
+    {
+        foreach (var value in values)
+        {
+            var text = (value ?? "").Trim();
+            if (text.Length > 0) return text;
+        }
+        return "";
+    }
+
     public async Task<ApiResult<InvoiceHtmlResult>> GetInvoiceHtmlAsync(string email, int invoiceId, CancellationToken ct = default)
     {
         var detail = await GetInvoiceAsync(email, invoiceId, ct);
@@ -1770,6 +1866,7 @@ public class PortalService : IPortalService
                     && (i.ServiceName == "Franchisee Registration Fees"
                         || i.ServiceName == "Franchisee Registration"
                         || i.ServiceName == "DM Membership fees"
+                        || i.ServiceName == "Franchisee Partner Plan Fees"
                         || i.ServiceName == "Membership fees"
                         || i.PaymentType.ToLower() == "franchisee"
                         || i.PaymentType == PlanCommissionValues.CategoryMembership
@@ -1792,6 +1889,7 @@ public class PortalService : IPortalService
                     (i.UserId == userId || i.BillingEmail.ToLower() == emailKey)
                     && (i.ServiceName == "Franchisee Registration Fees"
                         || i.ServiceName == "DM Membership fees"
+                        || i.ServiceName == "Franchisee Partner Plan Fees"
                         || i.ServiceName == "Membership fees"
                         || i.PaymentType.ToLower() == "franchisee"
                         || i.PaymentType == PlanCommissionValues.CategoryMembership

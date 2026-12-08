@@ -130,7 +130,7 @@ public static class CustomerTaxInvoiceHtml
   </style>
 </head>
 <body>
-  <div class=""actions""><button type=""button"" onclick=""window.print()"">Download PDF</button></div>
+  {DownloadActions()}
   <div class=""sheet"">
     <header class=""brand"">
       {Logo()}
@@ -227,6 +227,25 @@ public static class CustomerTaxInvoiceHtml
 </body>
 </html>";
     }
+
+    public static string DownloadActions() => """
+  <div class="actions"><button type="button" onclick="downloadBill()">Download Bill</button></div>
+  <script>
+  function downloadBill() {
+    var name = (document.title || "invoice").replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "invoice";
+    var root = document.documentElement.cloneNode(true);
+    root.querySelectorAll("script, .actions").forEach(function (node) { node.remove(); });
+    var blob = new Blob(["<!DOCTYPE html>" + root.outerHTML], { type: "text/html;charset=utf-8" });
+    var link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = name + ".html";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(link.href); }, 1500);
+  }
+  </script>
+""";
 
     internal static string Describe(Invoice invoice)
     {
@@ -345,13 +364,13 @@ public static class CustomerTaxInvoiceHtml
     private static string LoadLogo()
     {
         var assembly = typeof(CustomerTaxInvoiceHtml).Assembly;
-        var name = assembly.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith("sharebizz-logo.png", StringComparison.Ordinal));
+        var name = assembly.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith("sharebizz-logo.jpg", StringComparison.Ordinal));
         if (name == null) return "";
         using var stream = assembly.GetManifestResourceStream(name);
         if (stream == null) return "";
         using var memory = new MemoryStream();
         stream.CopyTo(memory);
-        return "data:image/png;base64," + Convert.ToBase64String(memory.ToArray());
+        return "data:image/jpeg;base64," + Convert.ToBase64String(memory.ToArray());
     }
 
     private static string Dash(string? value)

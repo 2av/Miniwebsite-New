@@ -85,11 +85,9 @@ export function InvoiceHistoryPage() {
                       </Link>
                       <a
                         className="btn btn-sm btn-secondary"
-                        href={`/api/v1/portal/invoices/${r.id}/html?email=${encodeURIComponent(session?.email || '')}`}
-                        target="_blank"
-                        rel="noreferrer"
+                        href={`/api/v1/portal/invoices/${r.id}/html?email=${encodeURIComponent(session?.email || '')}&download=true`}
                       >
-                        Download
+                        Download Bill
                       </a>
                     </td>
                   </tr>
@@ -156,11 +154,9 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: number }) {
             </p>
             <a
               className="btn btn-primary"
-              href={`/api/v1/portal/invoices/${invoiceId}/html?email=${encodeURIComponent(session?.email || '')}`}
-              target="_blank"
-              rel="noreferrer"
+              href={`/api/v1/portal/invoices/${invoiceId}/html?email=${encodeURIComponent(session?.email || '')}&download=true`}
             >
-              Download / Print
+              Download Bill
             </a>
           </div>
         </div>

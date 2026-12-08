@@ -282,7 +282,7 @@ export function MembershipPaymentPage() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="font-semibold text-[#111827]">{franchise ? 'Franchise Partner Plan' : 'Annual Membership Plan'}</p>
+                    <p className="font-semibold text-[#111827]">{plan.planName || (franchise ? 'Franchise Partner Plan' : 'Membership Plan')}</p>
                     {franchise ? (
                       <p className="text-xs leading-4 text-[#6B7280]">
                         Unlimited ShareBizz Profile Rights

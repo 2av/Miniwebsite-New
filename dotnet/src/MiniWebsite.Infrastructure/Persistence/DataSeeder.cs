@@ -260,14 +260,17 @@ public sealed class DataSeeder : IDataSeeder
                     IsSystem = true,
                     CreatedAt = now,
                     UpdatedAt = now,
-                    UpdatedBy = "system",
+                    UpdatedBy = "link-labels",
                 });
                 continue;
             }
 
-            var systemCopy = string.IsNullOrWhiteSpace(row.UpdatedBy)
-                || string.Equals(row.UpdatedBy, "system", StringComparison.OrdinalIgnoreCase);
-            if (!systemCopy && !EmailLibraryCatalog.ShouldReplaceLegacy(row.TemplateKey, row.Name, row.Subject))
+            // "link-labels" is this app's marker. An older API only refreshes UpdatedBy "system",
+            // so it will not put the raw URL back into the link text.
+            var managedCopy = string.IsNullOrWhiteSpace(row.UpdatedBy)
+                || string.Equals(row.UpdatedBy, "system", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(row.UpdatedBy, "link-labels", StringComparison.OrdinalIgnoreCase);
+            if (!managedCopy && !EmailLibraryCatalog.ShouldReplaceLegacy(row.TemplateKey, row.Name, row.Subject))
                 continue;
 
             row.Name = def.Name;
@@ -279,7 +282,7 @@ public sealed class DataSeeder : IDataSeeder
             row.IsActive = true;
             row.IsSystem = true;
             row.UpdatedAt = now;
-            row.UpdatedBy = "system";
+            row.UpdatedBy = "link-labels";
         }
 
         foreach (var (key, description) in EmailLibraryCatalog.Superseded)

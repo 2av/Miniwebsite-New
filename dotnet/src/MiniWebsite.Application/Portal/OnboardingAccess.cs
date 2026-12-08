@@ -30,8 +30,14 @@ public static class OnboardingAccess
             or RolePrefixes.FranchisePartner;
     }
 
-    public static string MembershipFeeLabel(string? prefix) =>
-        Norm(prefix) == RolePrefixes.PrintShopPartner ? "Membership fees" : "DM Membership fees";
+    public static string MembershipFeeLabel(string? prefix) => Norm(prefix) switch
+    {
+        RolePrefixes.FranchisePartner => "Franchisee Partner Plan Fees",
+        RolePrefixes.DigitalMarketingPartner => "Digital Marketing Partner Plan Fees",
+        RolePrefixes.FieldSalesPartner => "Field Sales Partner Plan Fees",
+        RolePrefixes.PrintShopPartner => "Print Shop Partner Plan Fees",
+        _ => "Membership Plan Fees",
+    };
 
     public static bool ReferralUnlocked(string? prefix, DateTime? referralEligibleAt, DateTime now)
     {

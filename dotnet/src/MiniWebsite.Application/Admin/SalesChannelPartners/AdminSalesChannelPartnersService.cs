@@ -168,7 +168,7 @@ public class AdminSalesChannelPartnersService : IAdminSalesChannelPartnersServic
         var message = $"{role.RoleName} added successfully.";
         try
         {
-            await SendWelcomeAsync(RolePrefixes.ToUserRole(partner.Prefix), role, user.FullName, email, password, prefix, ct);
+            await SendWelcomeAsync(role, user.FullName, email, prefix, ct);
         }
         catch
         {
@@ -299,26 +299,24 @@ public class AdminSalesChannelPartnersService : IAdminSalesChannelPartnersServic
         return phoneTaken ? "This mobile number is already registered. Please use a different mobile number." : null;
     }
 
-    private async Task SendWelcomeAsync(
-        UserRole loginRole, Role role, string name, string email, string password, string prefix, CancellationToken ct)
+    private async Task SendWelcomeAsync(Role role, string name, string email, string prefix, CancellationToken ct)
     {
-        _ = loginRole;
         var payment = "";
+        var next = "Sign in and complete any steps shown in your Dashboard.";
         if (OnboardingAccess.PaysMembership(prefix))
         {
             var payUrl = $"{_app.MembershipPaymentUrl}?email={Uri.EscapeDataString(email)}";
             payment = EmailLibraryMessages.PaymentBlock(payUrl, OnboardingAccess.MembershipFeeLabel(prefix));
+            next = "Pay your plan fee, then complete document verification from your Dashboard.";
         }
 
-        await _mail.TrySendAsync(EmailLibraryCatalog.AccountCredentials, email, new Dictionary<string, string?>
+        await _mail.TrySendAsync(EmailLibraryCatalog.RegistrationWelcome, email, new Dictionary<string, string?>
         {
             ["first_name"] = EmailLibraryMessages.FirstWord(name),
             ["user_type"] = role.RoleName,
-            ["login_id"] = email,
-            ["password"] = password,
-            ["setup_link"] = _app.FranchiseeLoginUrl,
-            ["payment_block"] = payment,
+            ["next_steps_block"] = EmailLibraryMessages.Paragraph(next),
             ["login_link"] = _app.FranchiseeLoginUrl,
+            ["payment_block"] = payment,
         }, ct: ct);
     }
 

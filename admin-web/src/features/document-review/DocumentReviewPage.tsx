@@ -2,7 +2,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { FileSearch, RefreshCw, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { fetchDocumentReviews, NOT_APPROVED_STATUS } from '@/features/document-review/api'
-import { VerificationReviewDialog } from '@/features/onboarding/VerificationReviewDialog'
+import { VerificationReviewPanel } from '@/features/onboarding/VerificationReviewDialog'
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from '@/components/ui/drawer'
 import { badgeVariantFromTone } from '@/shared/lib/badgeTone'
 import { FiltersButton, FiltersDrawer } from '@/shared/ui/FiltersDrawer'
 import { Badge } from '@/components/ui/badge'
@@ -188,8 +195,8 @@ export function DocumentReviewPage() {
             <Table className="w-max min-w-full">
               <TableHeader className="sticky top-0 z-10 bg-slate-900">
                 <TableRow className="border-slate-800 hover:bg-slate-900">
-                  {['Review', 'User', 'Type', 'PAN', 'Name on PAN', 'GSTIN', 'Submitted', 'Status'].map((h) => (
-                    <TableHead key={h} className="text-xs font-semibold tracking-wide text-slate-200 uppercase">
+                  {['Review', 'User ID', 'User Email', 'User Name', 'User Number', 'User Type', 'Submitted Date', 'Status'].map((h) => (
+                    <TableHead key={h} className="text-xs font-semibold tracking-wide text-slate-200">
                       {h}
                     </TableHead>
                   ))}
@@ -218,15 +225,11 @@ export function DocumentReviewPage() {
                         Review
                       </Button>
                     </TableCell>
-                    <TableCell>
-                      <div className="font-medium">{row.name || '—'}</div>
-                      <div className="text-xs text-muted-foreground">{row.email}</div>
-                      <div className="font-mono text-xs text-muted-foreground">{row.userCode}</div>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">{row.type}</TableCell>
-                    <TableCell className="whitespace-nowrap font-mono">{row.panNumber || '—'}</TableCell>
-                    <TableCell className="whitespace-nowrap">{row.panFullName || '—'}</TableCell>
-                    <TableCell className="whitespace-nowrap font-mono">{row.gstNumber || '—'}</TableCell>
+                    <TableCell className="whitespace-nowrap font-mono">{row.userCode || '—'}</TableCell>
+                    <TableCell className="whitespace-nowrap">{row.email || '—'}</TableCell>
+                    <TableCell className="whitespace-nowrap">{row.name || '—'}</TableCell>
+                    <TableCell className="whitespace-nowrap">{row.phone || '—'}</TableCell>
+                    <TableCell className="whitespace-nowrap">{row.type || '—'}</TableCell>
                     <TableCell className="whitespace-nowrap">{row.submittedAtDisplay || '—'}</TableCell>
                     <TableCell>
                       <Badge variant={badgeVariantFromTone(row.documentStatusTone)}>
@@ -264,12 +267,23 @@ export function DocumentReviewPage() {
         </CardContent>
       </Card>
 
-      <VerificationReviewDialog
-        userId={reviewUserId}
-        open={reviewUserId != null}
-        onOpenChange={(open) => !open && setReviewUserId(null)}
-        onReviewed={() => void qc.invalidateQueries({ queryKey: ['document-review'] })}
-      />
+      <Drawer open={reviewUserId != null} onOpenChange={(open) => !open && setReviewUserId(null)} direction="right">
+        <DrawerContent className="data-[vaul-drawer-direction=right]:h-full data-[vaul-drawer-direction=right]:w-[min(960px,94vw)] data-[vaul-drawer-direction=right]:max-w-none data-[vaul-drawer-direction=right]:sm:max-w-none data-[vaul-drawer-direction=right]:overflow-hidden">
+          <DrawerHeader className="border-b">
+            <DrawerTitle>Verification review</DrawerTitle>
+            <DrawerDescription>Choose Approve or Resubmission. A comment is required for Resubmission.</DrawerDescription>
+          </DrawerHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+            {reviewUserId ? (
+              <VerificationReviewPanel
+                userId={reviewUserId}
+                active
+                onReviewed={() => void qc.invalidateQueries({ queryKey: ['document-review'] })}
+              />
+            ) : null}
+          </div>
+        </DrawerContent>
+      </Drawer>
     </div>
   )
 }

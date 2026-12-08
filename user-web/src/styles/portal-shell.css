@@ -1079,9 +1079,9 @@ select.form-control.mw-input {
 
 .sb-topnav--app .navbar-brand .mw-logo--app {
   display: block !important;
-  max-height: 2.25rem !important;
+  max-height: 4rem !important;
   width: auto !important;
-  max-width: 9.5rem !important;
+  max-width: 11rem !important;
 }
 
 .sb-topnav--app .head-right {

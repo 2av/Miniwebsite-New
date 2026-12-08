@@ -16,9 +16,9 @@ export function PublicHeader() {
         <div className="mx-auto flex h-16 max-w-[1140px] items-center justify-between gap-3">
           <Link to="/" className="shrink-0" onClick={() => setOpen(false)}>
             <img
-              src={assetUrl('images/main-logo.png')}
+              src={assetUrl('images/sharebizz-logo.jpg')}
               alt="ShareBizz"
-              className="h-10 w-auto max-w-[180px]"
+              className="h-14 w-auto"
             />
           </Link>
 

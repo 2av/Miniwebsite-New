@@ -37,7 +37,7 @@ export function LoginPage() {
   return (
     <div className="flex min-h-full items-center justify-center bg-[linear-gradient(165deg,#0f172a_0%,#1e293b_55%,#0f172a_100%)] p-6">
       <Card className="w-full max-w-md gap-0 p-8 shadow-2xl">
-        <div className="text-xs tracking-[0.2em] text-rose-600 uppercase">ShareBizz Admin</div>
+        <img src="/sharebizz-logo.jpg" alt="ShareBizz" className="h-24 w-auto" />
         <h1 className="mt-2 font-[family-name:var(--font-display)] text-3xl font-semibold">Sign in</h1>
         <p className="mt-2 text-sm text-slate-500">Use your administrator email and password.</p>
 

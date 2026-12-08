@@ -18,10 +18,14 @@ async function openInvoice(url: string) {
   const win = window.open('', '_blank')
   try {
     const res = await api.get<string>(url, { responseType: 'text', headers: { Accept: 'text/html' } })
-    const blobUrl = URL.createObjectURL(new Blob([res.data], { type: 'text/html' }))
-    if (win) win.location.href = blobUrl
-    else window.open(blobUrl, '_blank')
-    setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000)
+    const html = typeof res.data === 'string' ? res.data : ''
+    if (!win) {
+      window.alert('Allow pop-ups to open the invoice.')
+      return
+    }
+    win.document.open()
+    win.document.write(html)
+    win.document.close()
   } catch (e) {
     win?.close()
     const body = (e as { response?: { data?: unknown } }).response?.data

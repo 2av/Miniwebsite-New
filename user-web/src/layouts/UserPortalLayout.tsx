@@ -431,11 +431,11 @@ export function UserPortalLayout() {
         <div className="head-left flex items-center">
           <Link className="navbar-brand ps-3 inline-flex items-center" to="/dashboard" aria-label="Go to dashboard">
             <img
-              src={assetUrl('images/main-logo.png')}
+              src={assetUrl('images/sharebizz-logo.jpg')}
               className="mw-logo mw-logo--app img-fluid"
               alt="ShareBizz"
-              width={148}
-              height={36}
+              width={160}
+              height={64}
             />
           </Link>
           <button
@@ -616,10 +616,8 @@ export function UserPortalLayout() {
                       <div className="mw-sidebar-invoice">
                         {franchiseInvoiceAvailable && session.email ? (
                           <a
-                            href={`/api/v1/portal/franchise-invoice/html?email=${encodeURIComponent(session.email)}`}
+                            href={`/api/v1/portal/franchise-invoice/html?email=${encodeURIComponent(session.email)}&download=true`}
                             className="mw-sidebar-invoice-btn"
-                            target="_blank"
-                            rel="noopener noreferrer"
                           >
                             <i className="fa fa-download" aria-hidden />
                             <span>Download Invoice</span>

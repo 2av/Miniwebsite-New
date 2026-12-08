@@ -40,8 +40,8 @@ export function PublicFooter() {
             <div className="grid gap-8 md:grid-cols-2">
               <div>
                 <img
-                  className="mb-8 w-[300px] max-w-full"
-                  src={assetUrl('images/09Footer/Miniwebsite logo_1800x.png')}
+                  className="mb-8 w-[240px] max-w-full rounded-md bg-white"
+                  src={assetUrl('images/sharebizz-logo.jpg')}
                   alt="ShareBizz"
                 />
                 <p className="mb-3 text-base">

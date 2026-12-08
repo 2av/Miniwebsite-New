@@ -12,6 +12,7 @@ public interface IPortalService
     Task<ApiResult> SaveBankDetailsAsync(SaveBankDetailsRequest request, CancellationToken ct = default);
     Task<ApiResult<IReadOnlyList<InvoiceListItemDto>>> ListInvoicesForCardAsync(string email, int cardId, CancellationToken ct = default);
     Task<ApiResult<InvoiceDetailDto>> GetInvoiceAsync(string email, int invoiceId, CancellationToken ct = default);
+    Task<ApiResult<BillingInvoicesDto>> GetBillingInvoicesAsync(string email, CancellationToken ct = default);
     Task<ApiResult<InvoiceHtmlResult>> GetInvoiceHtmlAsync(string email, int invoiceId, CancellationToken ct = default);
     Task<ApiResult<InvoiceHtmlResult>> GetFranchiseInvoiceHtmlAsync(string email, CancellationToken ct = default);
     Task<ApiResult<KitExplorerDto>> GetKitExplorerAsync(string email, string category, int folderId, CancellationToken ct = default);

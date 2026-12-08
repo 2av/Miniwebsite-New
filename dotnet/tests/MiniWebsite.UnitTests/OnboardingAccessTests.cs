@@ -78,7 +78,9 @@ public class OnboardingAccessTests
     [Fact]
     public void Print_shop_fee_label_differs_from_dm_membership()
     {
-        Assert.Equal("Membership fees", OnboardingAccess.MembershipFeeLabel(RolePrefixes.PrintShopPartner));
-        Assert.Equal("DM Membership fees", OnboardingAccess.MembershipFeeLabel(RolePrefixes.FranchisePartner));
+        Assert.Equal("Print Shop Partner Plan Fees", OnboardingAccess.MembershipFeeLabel(RolePrefixes.PrintShopPartner));
+        Assert.Equal("Franchisee Partner Plan Fees", OnboardingAccess.MembershipFeeLabel(RolePrefixes.FranchisePartner));
+        Assert.Equal("Digital Marketing Partner Plan Fees", OnboardingAccess.MembershipFeeLabel(RolePrefixes.DigitalMarketingPartner));
+        Assert.Equal("Field Sales Partner Plan Fees", OnboardingAccess.MembershipFeeLabel(RolePrefixes.FieldSalesPartner));
     }
 }

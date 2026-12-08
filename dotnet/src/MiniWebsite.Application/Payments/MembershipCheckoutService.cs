@@ -85,10 +85,8 @@ public class MembershipCheckoutService : IMembershipCheckoutService
         if (!OnboardingAccess.PaysMembership(user.AssignedRole?.Prefix))
             return ApiResult<MembershipCheckoutPageDto>.Fail("This account does not pay a membership fee.");
 
-        var plans = await _db.PricingPlans.AsNoTracking()
-            .Where(p => p.PlanCategory == PlanCommissionValues.CategoryMembership && p.Status == PlanCommissionValues.StatusActive)
-            .OrderBy(p => p.Id)
-            .ToListAsync(ct);
+        var plan = await PlanForUserAsync(user, ct);
+        var plans = plan == null ? new List<PricingPlan>() : new List<PricingPlan> { plan };
 
         var paid = user.PaidAt != null
             || user.OnboardingStage is OnboardingStage.DocumentVerification
@@ -119,8 +117,8 @@ public class MembershipCheckoutService : IMembershipCheckoutService
             return ApiResult<decimal>.Fail("Enter a promo code.");
         var user = await FindAsync(request.Email, ct);
         if (user == null) return ApiResult<decimal>.Fail("User not found.");
-        var plan = await ActivePlanAsync(request.PlanId, ct);
-        if (plan == null) return ApiResult<decimal>.Fail("Select a membership plan.");
+        var plan = await PlanForUserAsync(user, ct);
+        if (plan == null || plan.Id != request.PlanId) return ApiResult<decimal>.Fail("Select a membership plan.");
         return await _promos.PromoDiscountForAsync(user.Email, plan.OfferedPrice, request.PromoCode, ct);
     }
 
@@ -136,8 +134,9 @@ public class MembershipCheckoutService : IMembershipCheckoutService
         if (user.OnboardingStage is not (OnboardingStage.PaymentDue or OnboardingStage.AccountOnly))
             return ApiResult<DbProfileCheckoutResultDto>.Fail("Membership is already paid.");
 
-        var plan = await ActivePlanAsync(request.PlanId, ct);
-        if (plan == null) return ApiResult<DbProfileCheckoutResultDto>.Fail("Select a membership plan.");
+        var plan = await PlanForUserAsync(user, ct);
+        if (plan == null || plan.Id != request.PlanId)
+            return ApiResult<DbProfileCheckoutResultDto>.Fail("Select a membership plan.");
 
         var promo = await _promos.PromoDiscountForAsync(user.Email, plan.OfferedPrice, request.PromoCode, ct);
         if (!promo.Success) return ApiResult<DbProfileCheckoutResultDto>.Fail(promo.Message ?? "Unable to apply this promo code.");
@@ -285,11 +284,33 @@ public class MembershipCheckoutService : IMembershipCheckoutService
             originalGst > offeredGst ? originalGst - offeredGst : 0, null, null, null);
     }
 
-    private Task<PricingPlan?> ActivePlanAsync(int planId, CancellationToken ct) =>
-        _db.PricingPlans.FirstOrDefaultAsync(p =>
-            p.Id == planId
-            && p.PlanCategory == PlanCommissionValues.CategoryMembership
-            && p.Status == PlanCommissionValues.StatusActive, ct);
+    /// <summary>The one payable plan for this account. The payer does not choose among plans.</summary>
+    private async Task<PricingPlan?> PlanForUserAsync(User user, CancellationToken ct)
+    {
+        var franchise = string.Equals(user.AssignedRole?.Prefix, RolePrefixes.FranchisePartner, StringComparison.OrdinalIgnoreCase);
+        var categories = franchise
+            ? new[] { PlanCommissionValues.CategoryFranchise, PlanCommissionValues.CategoryMembership }
+            : new[] { PlanCommissionValues.CategoryMembership };
+
+        var linked = await (
+            from plan in _db.PricingPlans.AsNoTracking()
+            join commission in _db.PlanCommissions.AsNoTracking() on plan.Id equals commission.PricingPlanId
+            where commission.RoleId == user.RoleId
+                && commission.Status == PlanCommissionValues.StatusActive
+                && plan.Status == PlanCommissionValues.StatusActive
+                && categories.Contains(plan.PlanCategory)
+            orderby plan.Id
+            select plan).ToListAsync(ct);
+
+        var chosen = linked.FirstOrDefault(p => p.PlanCategory == PlanCommissionValues.CategoryFranchise) ?? linked.FirstOrDefault();
+        if (chosen != null) return chosen;
+
+        var open = await _db.PricingPlans.AsNoTracking()
+            .Where(p => categories.Contains(p.PlanCategory) && p.Status == PlanCommissionValues.StatusActive)
+            .OrderBy(p => p.Id)
+            .ToListAsync(ct);
+        return open.FirstOrDefault(p => p.PlanCategory == PlanCommissionValues.CategoryFranchise) ?? open.FirstOrDefault();
+    }
 
     private async Task IncrementPromoAsync(string? promoCode, CancellationToken ct)
     {

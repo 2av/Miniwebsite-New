@@ -12,7 +12,6 @@ public class EmailLibraryCatalogTests
         EmailLibraryCatalog.RegistrationInvitation,
         EmailLibraryCatalog.EmailVerificationOtp,
         EmailLibraryCatalog.RegistrationWelcome,
-        EmailLibraryCatalog.AccountCredentials,
         EmailLibraryCatalog.PasswordResetOtp,
         EmailLibraryCatalog.PasswordChanged,
         EmailLibraryCatalog.DocumentsReceived,

@@ -36,14 +36,13 @@ const COLUMNS = [
   'User Email',
   'DB ID',
   'Order Description',
-  'Product Price',
+  'Invoice No.',
   'Promo Discount',
   'Net Price',
   'CGST @ 9%',
   'SGST @ 9%',
   'IGST @ 18%',
   'Order Amount',
-  'Invoice No.',
   'User Dashboard',
   'Referral Source',
   'Any Comment',
@@ -310,13 +309,6 @@ function OrderRow({
       <TableCell className="max-w-[200px] truncate px-3">{o.userEmail}</TableCell>
       <TableCell className="px-3 whitespace-nowrap">{o.dbIdDisplay}</TableCell>
       <TableCell className="px-3 whitespace-nowrap">{o.orderDescription}</TableCell>
-      <TableCell className="px-3 whitespace-nowrap">{o.listPriceDisplay}</TableCell>
-      <TableCell className="px-3 whitespace-nowrap">{o.promoDiscountDisplay}</TableCell>
-      <TableCell className="px-3 whitespace-nowrap">{o.netPriceDisplay}</TableCell>
-      <TableCell className="px-3 whitespace-nowrap">{o.cgstDisplay || '₹ 0'}</TableCell>
-      <TableCell className="px-3 whitespace-nowrap">{o.sgstDisplay || '₹ 0'}</TableCell>
-      <TableCell className="px-3 whitespace-nowrap">{o.igstDisplay || '₹ 0'}</TableCell>
-      <TableCell className="px-3 font-semibold whitespace-nowrap">{o.totalAmountDisplay}</TableCell>
       <TableCell className="px-3 whitespace-nowrap">
         {o.invoiceNumber ? (
           <Button variant="link" size="sm" className="h-auto px-0" onClick={() => openInvoiceById(o.invoiceId)}>
@@ -324,6 +316,12 @@ function OrderRow({
           </Button>
         ) : null}
       </TableCell>
+      <TableCell className="px-3 whitespace-nowrap">{o.promoDiscountDisplay}</TableCell>
+      <TableCell className="px-3 whitespace-nowrap">{o.netPriceDisplay}</TableCell>
+      <TableCell className="px-3 whitespace-nowrap">{o.cgstDisplay || '₹ 0'}</TableCell>
+      <TableCell className="px-3 whitespace-nowrap">{o.sgstDisplay || '₹ 0'}</TableCell>
+      <TableCell className="px-3 whitespace-nowrap">{o.igstDisplay || '₹ 0'}</TableCell>
+      <TableCell className="px-3 font-semibold whitespace-nowrap">{o.totalAmountDisplay}</TableCell>
       <TableCell className="px-3">
         <Button variant="outline" size="sm" disabled={!o.userEmail} onClick={onDashboard}>
           View

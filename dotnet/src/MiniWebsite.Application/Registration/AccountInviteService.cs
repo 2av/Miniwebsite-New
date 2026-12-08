@@ -253,8 +253,8 @@ public class AccountInviteService : IAccountInviteService
             await _db.SaveChangesAsync(ct);
         }
 
-        await SendCredentialsAsync(user, password, ct);
-        return ApiResult.Ok("Account created. Login credentials and the next steps were emailed.");
+        await SendWelcomeAsync(user, ct);
+        return ApiResult.Ok("Account created. A welcome email with the next steps was sent.");
     }
 
     public async Task<ApiResult> RegisterPrintShopAsync(RegisterPrintShopRequest request, CancellationToken ct = default)
@@ -337,24 +337,25 @@ public class AccountInviteService : IAccountInviteService
         }, ct: ct);
     }
 
-    private async Task SendCredentialsAsync(User user, string password, CancellationToken ct)
+    private async Task SendWelcomeAsync(User user, CancellationToken ct)
     {
+        var pays = OnboardingAccess.PaysMembership(user.AssignedRole?.Prefix);
         var payment = "";
-        if (OnboardingAccess.PaysMembership(user.AssignedRole?.Prefix))
+        var next = "Sign in and complete any steps shown in your Dashboard.";
+        if (pays)
         {
             var pay = _app.MembershipPaymentUrl + "?email=" + Uri.EscapeDataString(user.Email);
             payment = EmailLibraryMessages.PaymentBlock(pay, OnboardingAccess.MembershipFeeLabel(user.AssignedRole?.Prefix));
+            next = "Pay your plan fee, then complete document verification from your Dashboard.";
         }
 
-        await _mail.TrySendAsync(EmailLibraryCatalog.AccountCredentials, user.Email, new Dictionary<string, string?>
+        await _mail.TrySendAsync(EmailLibraryCatalog.RegistrationWelcome, user.Email, new Dictionary<string, string?>
         {
             ["first_name"] = string.IsNullOrWhiteSpace(user.FirstName) ? "there" : user.FirstName,
             ["user_type"] = user.AssignedRole?.RoleName ?? "partner",
-            ["login_id"] = user.Email,
-            ["password"] = password,
-            ["setup_link"] = _app.FranchiseeLoginUrl,
-            ["payment_block"] = payment,
+            ["next_steps_block"] = EmailLibraryMessages.Paragraph(next),
             ["login_link"] = _app.FranchiseeLoginUrl,
+            ["payment_block"] = payment,
         }, ct: ct);
     }
 

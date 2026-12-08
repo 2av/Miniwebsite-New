@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { Pencil } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, apiGet, apiSend } from '@/shared/api/client'
 import { useToast } from '@/shared/ui/Toast'
@@ -123,7 +124,7 @@ export function VerificationReviewDialog({
       <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Verification review</DialogTitle>
-          <DialogDescription>Read the submitted details, then approve, reject, or ask for a resubmission.</DialogDescription>
+          <DialogDescription>Choose Approve or Resubmission. A comment is required for Resubmission.</DialogDescription>
         </DialogHeader>
         {userId ? <VerificationReviewPanel userId={userId} active={open} onReviewed={onReviewed} /> : null}
       </DialogContent>
@@ -142,37 +143,66 @@ export function VerificationReviewPanel({
 }) {
   const toast = useToast()
   const qc = useQueryClient()
+  const [decision, setDecision] = useState<'' | 'Approved' | 'Resubmission'>('')
   const [comment, setComment] = useState('')
-  const [busy, setBusy] = useState<string | null>(null)
+  const [editOpen, setEditOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const bottomRef = useRef<HTMLDivElement>(null)
   const query = useQuery({
     queryKey: ['verification-review', userId],
     enabled: active !== false && userId > 0,
     queryFn: async () => normalize(await apiGet<unknown>(`/api/v1/admin/onboarding/${userId}/verification`)),
   })
 
-  useEffect(() => {
-    setComment('')
-  }, [userId])
+  const latest = query.data?.history[query.data.history.length - 1]
+  const editing = Boolean(latest?.fromAdmin)
+  const editStamp = `${userId}|${editing ? `${latest?.kind}|${latest?.atDisplay}|${latest?.comment ?? ''}` : 'new'}`
 
-  async function decide(decision: 'Approved' | 'Resubmission' | 'Rejected') {
-    if ((decision === 'Rejected' || decision === 'Resubmission') && comment.trim().length < 3) {
-      toast.push('Add a comment explaining this decision.', 'error')
+  useEffect(() => {
+    const last = query.data?.history[query.data.history.length - 1]
+    if (!query.data || !last?.fromAdmin) {
+      setDecision('')
+      setComment('')
       return
     }
-    setBusy(decision)
+    setDecision(last.kind === 'approved' ? 'Approved' : last.kind === 'resubmission' ? 'Resubmission' : '')
+    setComment(last.comment ?? '')
+    setEditOpen(false)
+    // editStamp changes when the saved review changes, so this does not reset the box while typing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editStamp])
+
+  useEffect(() => {
+    if (!query.data) return
+    const timer = window.setTimeout(() => {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    }, 50)
+    return () => window.clearTimeout(timer)
+  }, [userId, query.data, editOpen])
+
+  async function saveReview() {
+    if (decision !== 'Approved' && decision !== 'Resubmission') {
+      toast.push('Select Approve or Resubmission.', 'error')
+      return
+    }
+    if (decision === 'Resubmission' && comment.trim().length < 3) {
+      toast.push('A comment is required for Resubmission.', 'error')
+      return
+    }
+    setBusy(true)
     try {
       const res = await apiSend('post', `/api/v1/admin/onboarding/${userId}/review`, {
         decision,
         remarks: comment.trim(),
       })
       toast.push(res.message || decision, 'success')
-      setComment('')
+      setEditOpen(false)
       await qc.invalidateQueries({ queryKey: ['verification-review', userId] })
       onReviewed?.()
     } catch (e) {
       toast.push(e instanceof ApiError ? e.message : 'Review failed', 'error')
     } finally {
-      setBusy(null)
+      setBusy(false)
     }
   }
 
@@ -197,7 +227,7 @@ export function VerificationReviewPanel({
 
       {!data.canReview ? (
         <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
-          This user has not submitted verification details yet. Approve and reject stay unavailable until they submit the form.
+          This user has not submitted verification details yet. Approve and Resubmission stay unavailable until they submit the form.
         </p>
       ) : (
         <dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
@@ -223,9 +253,22 @@ export function VerificationReviewPanel({
           <ol className="space-y-2">
             {data.history.map((item, index) => (
               <li key={`${item.kind}-${item.atDisplay}-${index}`} className={`rounded-md border px-3 py-2 ${tone(item.kind)}`}>
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <strong>{item.label}</strong>
-                  <span className="text-xs text-muted-foreground">{item.atDisplay}</span>
+                  <span className="ml-auto flex items-center gap-2">
+                    {index === data.history.length - 1 && item.fromAdmin ? (
+                      <button
+                        type="button"
+                        className="inline-flex size-7 items-center justify-center rounded-md text-slate-600 hover:bg-white hover:text-slate-900"
+                        aria-label="Edit comment"
+                        title="Edit comment"
+                        onClick={() => setEditOpen(true)}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                    ) : null}
+                    <span className="text-xs text-muted-foreground">{item.atDisplay}</span>
+                  </span>
                 </div>
                 {item.actor ? <div className="text-xs text-muted-foreground">{item.fromAdmin ? 'Reviewer' : 'User'}: {item.actor}</div> : null}
                 {item.comment ? <p className="mt-1 whitespace-pre-wrap">{item.comment}</p> : null}
@@ -235,29 +278,63 @@ export function VerificationReviewPanel({
         )}
       </div>
 
-      {data.canReview ? (
-        <div className="space-y-2 border-t pt-3">
-          <label className="font-medium" htmlFor={`review-comment-${userId}`}>Comment</label>
-          <Textarea
-            id={`review-comment-${userId}`}
-            value={comment}
-            maxLength={2000}
-            placeholder="Required for resubmission and rejection. Optional for approval."
-            onChange={(event) => setComment(event.target.value)}
-          />
+      {data.canReview && (!editing || editOpen) ? (
+        <div className="space-y-3 border-t pt-3">
+          <fieldset className="space-y-2">
+            <legend className="font-medium">Decision</legend>
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name={`review-decision-${userId}`}
+                className="size-4"
+                checked={decision === 'Approved'}
+                onChange={() => setDecision('Approved')}
+              />
+              Approve
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name={`review-decision-${userId}`}
+                className="size-4"
+                checked={decision === 'Resubmission'}
+                onChange={() => setDecision('Resubmission')}
+              />
+              Resubmission
+            </label>
+          </fieldset>
+          {decision ? (
+            <div className="space-y-2">
+              <label className="font-medium" htmlFor={`review-comment-${userId}`}>
+                Comment{decision === 'Resubmission' ? ' (required)' : ' (optional)'}
+              </label>
+              <Textarea
+                id={`review-comment-${userId}`}
+                value={comment}
+                maxLength={2000}
+                placeholder={decision === 'Resubmission' ? 'Explain what needs to be corrected.' : 'Optional note for this approval.'}
+                onChange={(event) => setComment(event.target.value)}
+              />
+              {editing ? (
+                <p className="text-xs text-muted-foreground">
+                  You can edit this comment. Another comment can be added after the user submits again.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={busy !== null} onClick={() => void decide('Approved')}>
-              {busy === 'Approved' ? 'Saving…' : 'Approve'}
+            <Button size="sm" disabled={busy || !decision} onClick={() => void saveReview()}>
+              {busy ? 'Sending…' : 'Send Email to User'}
             </Button>
-            <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void decide('Resubmission')}>
-              {busy === 'Resubmission' ? 'Saving…' : 'Resubmission'}
-            </Button>
-            <Button size="sm" variant="destructive" disabled={busy !== null} onClick={() => void decide('Rejected')}>
-              {busy === 'Rejected' ? 'Saving…' : 'Reject'}
-            </Button>
+            {editing ? (
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditOpen(false)}>
+                Cancel
+              </Button>
+            ) : null}
           </div>
         </div>
       ) : null}
+      <div ref={bottomRef} />
     </div>
   )
 }

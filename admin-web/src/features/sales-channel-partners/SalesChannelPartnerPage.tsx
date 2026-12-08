@@ -789,7 +789,7 @@ function SalesChannelPartnerPage({ partner }: { partner: SalesChannelPartnerType
         <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Verification — {documents?.name}</DialogTitle>
-            <DialogDescription>Read the submitted details, then approve, reject, or ask for a resubmission.</DialogDescription>
+            <DialogDescription>Choose Approve or Resubmission. A comment is required for Resubmission.</DialogDescription>
           </DialogHeader>
           {documents ? (
             <VerificationReviewPanel

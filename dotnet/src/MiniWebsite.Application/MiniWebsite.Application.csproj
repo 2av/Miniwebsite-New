@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <EmbeddedResource Include="Admin\Invoices\sharebizz-logo.png" />
+    <EmbeddedResource Include="Admin\Invoices\sharebizz-logo.jpg" />
   </ItemGroup>
 
   <ItemGroup>

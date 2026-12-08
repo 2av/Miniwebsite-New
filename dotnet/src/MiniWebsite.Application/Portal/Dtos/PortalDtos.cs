@@ -101,6 +101,28 @@ public record InvoiceListItemDto(
     decimal Amount,
     string? Status);
 
+public record BillingInvoicesDto(
+    IReadOnlyList<MembershipInvoiceRowDto> Membership,
+    IReadOnlyList<SelfInvoiceRowDto> SelfInvoices);
+
+public record MembershipInvoiceRowDto(
+    int InvoiceId,
+    int Year,
+    string InvoiceNumber,
+    string InvoiceDate,
+    string PlanName,
+    decimal Amount,
+    string Status);
+
+public record SelfInvoiceRowDto(
+    int InvoiceId,
+    string InvoiceNumber,
+    string InvoiceDate,
+    string EarningsPeriod,
+    string FinancialYear,
+    decimal Amount,
+    string Status);
+
 public record InvoiceDetailDto(
     int Id,
     string? InvoiceNumber,

@@ -8,6 +8,7 @@ import { assetUrl, siteUrl } from '@/lib/utils'
 import { DashboardProfileTable, type DashboardProfileRow } from '@/components/table'
 import { PortalPageHeader } from '@/components/layout/PortalPageHeader'
 import { FspSharePanel } from '@/features/portal/FspSharePanel'
+import { BillingInvoicesSection } from '@/features/dashboard/BillingInvoicesSection'
 
 type DigiCardListItem = {
   id: number
@@ -170,6 +171,21 @@ function toCustomerProfileRows(
   }))
 }
 
+function membershipPayLabel(prefix: string) {
+  switch (prefix) {
+    case 'FRP':
+      return 'Franchisee Partner Plan Fees'
+    case 'DMP':
+      return 'Digital Marketing Partner Plan Fees'
+    case 'FSP':
+      return 'Field Sales Partner Plan Fees'
+    case 'PSP':
+      return 'Print Shop Partner Plan Fees'
+    default:
+      return 'Membership Plan Fees'
+  }
+}
+
 export function DashboardPage() {
   const session = useAuthSession()
   const prefix = (session?.rolePrefix || '').toUpperCase()
@@ -181,7 +197,7 @@ export function DashboardPage() {
   const [mappedRoleName, setMappedRoleName] = useState(session?.roleName ?? '')
   const [stage, setStage] = useState('')
   const [referralEligibleAt, setReferralEligibleAt] = useState<string | null>(null)
-  const [feeLabel, setFeeLabel] = useState('DM Membership fees')
+  const [feeLabel, setFeeLabel] = useState(membershipPayLabel(prefix))
   const [payouts, setPayouts] = useState<{ earningId: number; invoiceNumber: string; amount: number; referredEmail?: string | null }[]>([])
   const [payoutMsg, setPayoutMsg] = useState<string | null>(null)
   const [shopForm, setShopForm] = useState({ firstName: '', lastName: '', email: '', phone: '' })
@@ -210,7 +226,7 @@ export function DashboardPage() {
           if (!cancelled) {
             setStage(String(me.onboardingStage ?? me.OnboardingStage ?? ''))
             setReferralEligibleAt((me.referralEligibleAt ?? me.ReferralEligibleAt ?? null) as string | null)
-            setFeeLabel(String(me.membershipFeeLabel ?? me.MembershipFeeLabel ?? 'DM Membership fees'))
+            setFeeLabel(String(me.membershipFeeLabel ?? me.MembershipFeeLabel ?? membershipPayLabel(prefix)))
           }
         } catch {
           // title falls back to the login role
@@ -297,6 +313,8 @@ export function DashboardPage() {
         />
 
         {error && <div className="alert alert-danger">{error}</div>}
+
+        {session?.email ? <BillingInvoicesSection /> : null}
 
         {!loading && !error && paymentDue && (
           <div className="card mb-4 sb-dash-panel">

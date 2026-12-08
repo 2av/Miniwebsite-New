@@ -65,7 +65,7 @@ public sealed class LibraryEmailSender : ILibraryEmailSender
     {
         if (string.IsNullOrWhiteSpace(toEmail)) return;
 
-        var merged = Merge(templateKey, variables);
+        var merged = Merge(templateKey, toEmail, variables);
         var rendered = await _templates.TryRenderAsync(templateKey, merged, ct);
         if (rendered == null)
         {
@@ -101,7 +101,7 @@ public sealed class LibraryEmailSender : ILibraryEmailSender
         }
     }
 
-    private Dictionary<string, string> Merge(string templateKey, IReadOnlyDictionary<string, string?>? variables)
+    private Dictionary<string, string> Merge(string templateKey, string toEmail, IReadOnlyDictionary<string, string?>? variables)
     {
         var merged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (variables != null)
@@ -110,6 +110,7 @@ public sealed class LibraryEmailSender : ILibraryEmailSender
                 merged[pair.Key] = pair.Value ?? "";
         }
 
+        AddIfMissing(merged, "email", (toEmail ?? "").Trim());
         AddIfMissing(merged, "support_email", Address("Smtp:Mailboxes:Support:Username", "support@sharebizz.com"));
         AddIfMissing(merged, "billing_email", Address("Smtp:Mailboxes:Billing:Username", "billing@sharebizz.com"));
         AddIfMissing(merged, "hr_email", Address("Smtp:Mailboxes:Hr:Username", "hr@sharebizz.com"));

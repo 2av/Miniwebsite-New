@@ -83,6 +83,16 @@ public class PortalController : ControllerBase
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
+    [HttpGet("billing-invoices")]
+    public async Task<ActionResult<ApiResult<BillingInvoicesDto>>> BillingInvoices(
+        [FromQuery] string email, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+            return BadRequest(ApiResult<BillingInvoicesDto>.Fail("email is required."));
+        var result = await _portal.GetBillingInvoicesAsync(email, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
     [HttpGet("invoices/{id:int}")]
     public async Task<ActionResult<ApiResult<InvoiceDetailDto>>> Invoice(
         int id, [FromQuery] string email, CancellationToken ct)
@@ -92,19 +102,27 @@ public class PortalController : ControllerBase
     }
 
     [HttpGet("invoices/{id:int}/html")]
-    public async Task<ActionResult> InvoiceHtml(int id, [FromQuery] string email, CancellationToken ct)
+    public async Task<ActionResult> InvoiceHtml(int id, [FromQuery] string email, [FromQuery] bool download, CancellationToken ct)
     {
         var result = await _portal.GetInvoiceHtmlAsync(email, id, ct);
         if (!result.Success || result.Data == null) return BadRequest(result);
-        return Content(result.Data.Html, "text/html");
+        SetInvoiceDisposition(result.Data.FileName, download);
+        return Content(result.Data.Html, "text/html; charset=utf-8");
     }
 
     [HttpGet("franchise-invoice/html")]
-    public async Task<ActionResult> FranchiseInvoiceHtml([FromQuery] string email, CancellationToken ct)
+    public async Task<ActionResult> FranchiseInvoiceHtml([FromQuery] string email, [FromQuery] bool download, CancellationToken ct)
     {
         var result = await _portal.GetFranchiseInvoiceHtmlAsync(email, ct);
         if (!result.Success || result.Data == null) return BadRequest(result);
-        return Content(result.Data.Html, "text/html");
+        SetInvoiceDisposition(result.Data.FileName, download);
+        return Content(result.Data.Html, "text/html; charset=utf-8");
+    }
+
+    private void SetInvoiceDisposition(string fileName, bool download)
+    {
+        var safe = string.IsNullOrWhiteSpace(fileName) ? "invoice.html" : fileName.Replace("\"", "");
+        Response.Headers.ContentDisposition = $"{(download ? "attachment" : "inline")}; filename=\"{safe}\"";
     }
 
     [HttpGet("kit")]

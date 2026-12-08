@@ -1,14 +1,11 @@
+import { assetUrl } from '@/lib/utils'
+
 export function SharebizzMaintenancePage() {
     return (
         <main className="sharebizz-maintenance">
             <header className="sharebizz-maintenance__header">
                 <a className="sharebizz-wordmark" href="/" aria-label="ShareBizz home">
-                    <span className="sharebizz-wordmark__mark" aria-hidden="true">
-                        <span />
-                        <span />
-                        <span />
-                    </span>
-                    <span>share<span className="sharebizz-wordmark__accent">bizz</span></span>
+                    <img src={assetUrl('images/sharebizz-logo.jpg')} alt="ShareBizz" className="h-16 w-auto" />
                 </a>
                 <span className="sharebizz-maintenance__status">
                     <span aria-hidden="true" /> Under construction

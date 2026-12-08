@@ -94,10 +94,11 @@ public sealed class ReferralOfferService : IReferralOfferService
             var name = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(user.FullName) ? "A ShareBizz Field Sales Partner" : user.FullName);
             var amount = WebUtility.HtmlEncode("₹" + discount.ToString("0.##"));
             var safeLink = WebUtility.HtmlEncode(link);
-            var html = "<p>Dear customer,</p>"
+            var safeEmail = WebUtility.HtmlEncode(recipient);
+            var html = "<p>Dear <a href=\"mailto:" + safeEmail + "\">" + safeEmail + "</a>,</p>"
                 + "<p>" + name + " has invited you to register with ShareBizz.</p>"
                 + "<p>Use this link to register. A discount of " + amount + " will be applied on your Digital Business Profile payment. That discount comes from the partner's commission.</p>"
-                + "<p><a href=\"" + safeLink + "\">" + safeLink + "</a></p>"
+                + "<p><a href=\"" + safeLink + "\">Complete your registration</a></p>"
                 + "<p>Regards,<br>ShareBizz Business Team</p>";
             await _email.SendAsync(recipient, "Your ShareBizz registration link", html, "Business", "Business", ct);
         }

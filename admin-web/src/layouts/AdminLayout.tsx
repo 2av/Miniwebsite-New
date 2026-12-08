@@ -448,8 +448,8 @@ export function AdminLayout() {
           open ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
         )}
       >
-        <div className="border-b border-white/10 px-5 py-6">
-          <div className="text-xs tracking-[0.2em] text-rose-300 uppercase">ShareBizz</div>
+        <div className="border-b border-white/10 px-5 py-4">
+          <img src="/sharebizz-logo.jpg" alt="ShareBizz" className="h-20 w-auto rounded-md bg-white" />
         </div>
 
         <div className="border-b border-white/10 px-3 py-3">

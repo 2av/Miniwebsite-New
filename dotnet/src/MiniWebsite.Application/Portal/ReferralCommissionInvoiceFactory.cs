@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using MiniWebsite.Application.Admin.Invoices;
 using MiniWebsite.Application.Common.Options;
 using MiniWebsite.Domain.Common;
 using MiniWebsite.Domain.Entities;
@@ -322,7 +323,7 @@ public static class ReferralCommissionInvoiceFactory
 </head>
 <body>
   <div class=""sheet"">
-    <div class=""actions""><button type=""button"" onclick=""window.print()"">Download PDF</button></div>
+    {CustomerTaxInvoiceHtml.DownloadActions()}
     <h1>{title}</h1>
     <div class=""pill"">Referral Commission</div>
     <div class=""grid"">

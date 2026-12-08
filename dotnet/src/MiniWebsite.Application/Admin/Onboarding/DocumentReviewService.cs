@@ -233,13 +233,13 @@ public class DocumentReviewService : IDocumentReviewService
     {
         var decision = NormalizeDecision(request.Decision);
         if (decision.Length == 0)
-            return ApiResult.Fail("Choose Approved, Resubmission, or Rejected.");
+            return ApiResult.Fail("Choose Approve or Resubmission.");
 
         var comment = (request.Remarks ?? "").Trim();
         if (comment.Length > 2000)
             return ApiResult.Fail("Comment is too long.");
-        if (decision is "rejected" or "resubmission" && comment.Length < 3)
-            return ApiResult.Fail("Add a comment explaining this decision.");
+        if (decision == "resubmission" && comment.Length < 3)
+            return ApiResult.Fail("A comment is required for resubmission.");
 
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
         if (user == null) return ApiResult.Fail("User not found.");
@@ -248,25 +248,56 @@ public class DocumentReviewService : IDocumentReviewService
         if (!HasSubmission(row) || row == null)
             return ApiResult.Fail("This user has not submitted verification details yet.");
 
+        var events = await _db.VerificationReviewEvents
+            .Where(e => e.UserId == user.Id)
+            .ToListAsync(ct);
+        var latest = events
+            .OrderBy(e => e.CreatedAt ?? DateTime.MinValue)
+            .ThenBy(e => e.Id)
+            .LastOrDefault();
+        var latestKind = (latest?.Kind ?? "").Trim().ToLowerInvariant();
+        var editing = latestKind is "approved" or "rejected" or "resubmission" or "resubmission required" or "correction required";
+
         var now = AppClock.Now;
-        row.Status = decision;
-        row.AdminRemarks = comment.Length == 0 ? null : comment;
-        row.ReviewedAt = now;
-        row.ReviewedBy = string.IsNullOrWhiteSpace(reviewerEmail) ? "SB team" : reviewerEmail.Trim();
-        row.UpdatedAt = now;
-        _db.VerificationReviewEvents.Add(new VerificationReviewEvent
+        var reviewer = string.IsNullOrWhiteSpace(reviewerEmail) ? "SB team" : reviewerEmail.Trim();
+        var storedComment = comment.Length == 0 ? null : comment;
+        var previous = latestKind is "approved" or "verified" ? "approved" : latestKind is "resubmission" or "resubmission required" or "correction required" ? "resubmission" : "";
+
+        if (editing)
         {
-            UserId = user.Id,
-            Kind = decision,
-            Comment = comment.Length == 0 ? null : comment,
-            ActorEmail = row.ReviewedBy,
-            ActorName = row.ReviewedBy,
-            CreatedAt = now,
-        });
-        OnboardingAccess.ApplyDocumentDecision(user, DecisionLabel(decision), now);
+            latest!.Kind = decision;
+            latest.Comment = storedComment;
+            latest.ActorEmail = reviewer;
+            latest.ActorName = reviewer;
+        }
+        else
+        {
+            _db.VerificationReviewEvents.Add(new VerificationReviewEvent
+            {
+                UserId = user.Id,
+                Kind = decision,
+                Comment = storedComment,
+                ActorEmail = reviewer,
+                ActorName = reviewer,
+                CreatedAt = now,
+            });
+        }
+
+        row.Status = decision;
+        row.AdminRemarks = storedComment;
+        row.ReviewedBy = reviewer;
+        row.UpdatedAt = now;
+        if (!editing || !string.Equals(previous, decision, StringComparison.Ordinal))
+        {
+            row.ReviewedAt = now;
+            OnboardingAccess.ApplyDocumentDecision(user, DecisionLabel(decision), now);
+        }
+
         await _db.SaveChangesAsync(ct);
         await NotifyDocumentDecisionAsync(user, row, DecisionLabel(decision), now, ct);
-        return ApiResult.Ok("Verification updated to " + DecisionLabel(decision) + ".");
+        return ApiResult.Ok(editing
+            ? "The updated review was emailed to the user."
+            : "Verification updated to " + DecisionLabel(decision) + ".");
     }
 
     private IQueryable<User> ApplySearch(IQueryable<User> query, string? search)
@@ -364,7 +395,6 @@ public class DocumentReviewService : IDocumentReviewService
         return key switch
         {
             "approved" => "approved",
-            "rejected" => "rejected",
             "resubmission" or "resubmission required" or "correction required" => "resubmission",
             _ => "",
         };

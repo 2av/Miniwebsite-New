@@ -89,7 +89,7 @@ export function LoginPage() {
 
       <div className="relative w-full max-w-[440px] rounded-xl border border-sb-border bg-white px-6 py-8 shadow-[0_12px_32px_rgb(0_0_20/0.08)] sm:px-10 sm:py-10">
         <Link to="/" className="mb-8 inline-flex" aria-label="ShareBizz home">
-          <img src={assetUrl('images/main-logo.png')} alt="ShareBizz" className="h-10 w-auto" />
+          <img src={assetUrl('images/sharebizz-logo.jpg')} alt="ShareBizz" className="h-24 w-auto" />
         </Link>
 
         <div className="mb-6 flex items-center gap-2">
