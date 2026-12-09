@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using MiniWebsite.Application.Admin.EmailTemplates;
 using MiniWebsite.Application.Common.Extensions;

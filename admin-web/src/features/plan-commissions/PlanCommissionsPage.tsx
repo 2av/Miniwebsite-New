@@ -1,6 +1,10 @@
+import { TableMessageRow } from '@/shared/ui/TableMessageRow'
+import { useDebouncedPageSearch } from '@/shared/lib/useDebouncedPageSearch'
+import { listPageCount } from '@/shared/lib/listPage'
+import { ListPager } from '@/shared/ui/ListPager'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { HandCoins, Pencil, Plus, Power, RefreshCw, Search, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   createPlanCommissions,
   deletePlanCommission,
@@ -152,17 +156,7 @@ export function PlanCommissionsPage() {
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
   const [confirmBusy, setConfirmBusy] = useState(false)
 
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      const next = searchInput.trim()
-      setSearch((prev) => {
-        if (prev === next) return prev
-        setPage(1)
-        return next
-      })
-    }, 350)
-    return () => window.clearTimeout(t)
-  }, [searchInput])
+  useDebouncedPageSearch(searchInput, setSearch, setPage)
 
   const filters = useMemo(
     () => ({
@@ -188,7 +182,7 @@ export function PlanCommissionsPage() {
 
   const data = listQuery.data
   const items = data?.items ?? []
-  const pages = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : 1
+  const pages = listPageCount(data)
   const activeFilterCount =
     (searchInput.trim() ? 1 : 0) + (planFilter !== 'all' ? 1 : 0) + (status !== 'all' ? 1 : 0)
 
@@ -371,11 +365,9 @@ export function PlanCommissionsPage() {
               <TableBody>
                 {listQuery.isLoading && <TableSkeletonRows columns={GRID_HEADERS.length} />}
                 {!listQuery.isLoading && items.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={GRID_HEADERS.length} className="py-10 text-center text-muted-foreground">
-                      No plan commissions found.
-                    </TableCell>
-                  </TableRow>
+                  <TableMessageRow columns={GRID_HEADERS.length} tone="muted">
+No plan commissions found.
+</TableMessageRow>
                 )}
                 {items.map((row) => {
                   const r = row as PlanCommissionRow & Record<string, unknown>
@@ -442,29 +434,14 @@ export function PlanCommissionsPage() {
             </Table>
           </div>
 
-          <div className="flex shrink-0 items-center justify-between border-t px-4 py-3 text-sm">
-            <div className="text-muted-foreground">
-              Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} · 10 per page
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1 || listQuery.isFetching}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Prev
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= pages || listQuery.isFetching}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
+          <ListPager
+            summary={<>Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} · 10 per page</>}
+            previousLabel="Prev"
+            previousDisabled={page <= 1 || listQuery.isFetching}
+            nextDisabled={page >= pages || listQuery.isFetching}
+            onPrevious={() => setPage((p) => Math.max(1, p - 1))}
+            onNext={() => setPage((p) => p + 1)}
+          />
         </CardContent>
       </Card>
 

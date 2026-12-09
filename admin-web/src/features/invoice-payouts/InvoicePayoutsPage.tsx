@@ -1,3 +1,6 @@
+import { TableMessageRow } from '@/shared/ui/TableMessageRow'
+import { listPageCount } from '@/shared/lib/listPage'
+import { ListPager } from '@/shared/ui/ListPager'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { History, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
@@ -90,7 +93,7 @@ export function InvoicePayoutsPage() {
 
   const data = listQuery.data
   const rows = data?.items ?? []
-  const pages = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : 1
+  const pages = listPageCount(data)
 
   const openPayment = (row: InvoicePayoutRow) => {
     setPaymentRow(row)
@@ -158,18 +161,14 @@ export function InvoicePayoutsPage() {
               <TableBody>
                 {listQuery.isLoading && <TableSkeletonRows columns={11} />}
                 {listQuery.isError && (
-                  <TableRow>
-                    <TableCell colSpan={11} className="py-10 text-center text-destructive">
-                      {(listQuery.error as Error).message}
-                    </TableCell>
-                  </TableRow>
+                  <TableMessageRow columns={11} tone="danger">
+{(listQuery.error as Error).message}
+</TableMessageRow>
                 )}
                 {!listQuery.isLoading && !listQuery.isError && rows.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={11} className="py-10 text-center text-muted-foreground">
-                      No generated invoices yet. They appear here after Generate Invoice on Referral Commissions.
-                    </TableCell>
-                  </TableRow>
+                  <TableMessageRow columns={11} tone="muted">
+No generated invoices yet. They appear here after Generate Invoice on Referral Commissions.
+</TableMessageRow>
                 )}
                 {rows.map((row) => (
                   <TableRow key={row.invoiceId}>
@@ -209,19 +208,14 @@ export function InvoicePayoutsPage() {
               </TableBody>
             </Table>
           </div>
-          <div className="flex shrink-0 items-center justify-between border-t px-4 py-3 text-sm">
-            <div className="text-muted-foreground">
-              Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} · 10 per page
-            </div>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" disabled={page <= 1 || listQuery.isFetching} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-                Prev
-              </Button>
-              <Button variant="outline" size="sm" disabled={page >= pages || listQuery.isFetching} onClick={() => setPage((p) => p + 1)}>
-                Next
-              </Button>
-            </div>
-          </div>
+          <ListPager
+            summary={<>Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} · 10 per page</>}
+            previousLabel="Prev"
+            previousDisabled={page <= 1 || listQuery.isFetching}
+            nextDisabled={page >= pages || listQuery.isFetching}
+            onPrevious={() => setPage((p) => Math.max(1, p - 1))}
+            onNext={() => setPage((p) => p + 1)}
+          />
         </CardContent>
       </Card>
 

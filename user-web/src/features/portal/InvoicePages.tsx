@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { apiGet } from '@/shared/api/client'
 import { useAuthSession } from '@/shared/auth/useAuthSession'
@@ -13,38 +13,35 @@ type InvoiceRow = {
   status?: string | null
 }
 
+function mapInvoiceRows(raw: unknown): InvoiceRow[] {
+  const list = Array.isArray(raw) ? raw : []
+  return list.map((x) => {
+    const o = (x ?? {}) as Record<string, unknown>
+    return {
+      id: Number(o.id ?? o.Id),
+      invoiceNumber: (o.invoiceNumber ?? o.InvoiceNumber) as string | null,
+      invoiceDateDisplay: (o.invoiceDateDisplay ?? o.InvoiceDateDisplay) as string | null,
+      amount: Number(o.amount ?? o.Amount ?? 0),
+      status: (o.status ?? o.Status) as string | null,
+    }
+  })
+}
+
 export function InvoiceHistoryPage() {
   const session = useAuthSession()
   const [params] = useSearchParams()
   const cardId = Number(params.get('cardId') || params.get('card_id') || 0)
-  const [rows, setRows] = useState<InvoiceRow[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const query = useQuery({
+    queryKey: ['portal-invoices', session?.email, cardId],
+    enabled: Boolean(session?.email && cardId),
+    staleTime: 30_000,
+    queryFn: async () =>
+      mapInvoiceRows(await apiGet<unknown[]>('/api/v1/portal/invoices', { email: session!.email, cardId })),
+  })
+  const rows = query.data ?? []
+  const error = query.error instanceof Error ? query.error.message : query.error ? 'Failed to load invoices' : null
   const pager = useClientPagination(rows.length, { resetKey: `${session?.email ?? ''}:${cardId}` })
   const pagedRows = pager.slice(rows)
-
-  useEffect(() => {
-    if (!session?.email || !cardId) return
-    ;(async () => {
-      try {
-        const raw = await apiGet<unknown[]>('/api/v1/portal/invoices', { email: session.email, cardId })
-        const list = Array.isArray(raw) ? raw : []
-        setRows(
-          list.map((x) => {
-            const o = (x ?? {}) as Record<string, unknown>
-            return {
-              id: Number(o.id ?? o.Id),
-              invoiceNumber: (o.invoiceNumber ?? o.InvoiceNumber) as string | null,
-              invoiceDateDisplay: (o.invoiceDateDisplay ?? o.InvoiceDateDisplay) as string | null,
-              amount: Number(o.amount ?? o.Amount ?? 0),
-              status: (o.status ?? o.Status) as string | null,
-            }
-          }),
-        )
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Failed to load invoices')
-      }
-    })()
-  }, [session?.email, cardId])
 
   return (
     <>
@@ -112,22 +109,17 @@ export function InvoiceHistoryPage() {
 
 export function InvoiceDetailPage({ invoiceId }: { invoiceId: number }) {
   const session = useAuthSession()
-  const [data, setData] = useState<Record<string, unknown> | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!session?.email || !invoiceId) return
-    ;(async () => {
-      try {
-        const raw = await apiGet<Record<string, unknown>>(`/api/v1/portal/invoices/${invoiceId}`, {
-          email: session.email,
-        })
-        setData(raw)
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Failed to load')
-      }
-    })()
-  }, [session?.email, invoiceId])
+  const query = useQuery({
+    queryKey: ['portal-invoice', session?.email, invoiceId],
+    enabled: Boolean(session?.email && invoiceId),
+    staleTime: 30_000,
+    queryFn: () =>
+      apiGet<Record<string, unknown>>(`/api/v1/portal/invoices/${invoiceId}`, {
+        email: session!.email,
+      }),
+  })
+  const data = query.data ?? null
+  const error = query.error instanceof Error ? query.error.message : query.error ? 'Failed to load' : null
 
   return (
     <>

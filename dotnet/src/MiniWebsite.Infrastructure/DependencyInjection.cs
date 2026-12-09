@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
+using MiniWebsite.Application.Admin.ManageFaqs;
 using MiniWebsite.Application.Common.Interfaces;
 using MiniWebsite.Application.Common.Options;
 using MiniWebsite.Infrastructure.Email;
@@ -45,6 +46,7 @@ public static class DependencyInjection
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IPasswordHasher, AspNetPasswordHasher>();
         services.AddScoped<IReferralEarningLookup, ReferralEarningLookup>();
+        services.AddScoped<IFaqStore, FaqStore>();
         services.AddSingleton<IObjectStorage, R2ObjectStorage>();
         services.AddDataSeeder();
 

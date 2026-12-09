@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiSend } from '@/shared/api/client'
 import { useAuthSession } from '@/shared/auth/useAuthSession'
 import { TablePagination, useClientPagination } from '@/components/table'
@@ -72,39 +73,33 @@ function normalize(raw: unknown): TaxInvoiceRow {
 
 export function TaxInvoicePage() {
   const session = useAuthSession()
-  const [rows, setRows] = useState<TaxInvoiceRow[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const queryClient = useQueryClient()
+  const [actionError, setActionError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
   const [rejectFor, setRejectFor] = useState<number | null>(null)
   const [rejectReason, setRejectReason] = useState('')
   const [busyId, setBusyId] = useState<number | null>(null)
-  const pager = useClientPagination(rows.length, { resetKey: session?.email ?? '' })
 
   const email = session?.email
-
-  useEffect(() => {
-    if (!email) {
-      setLoading(false)
-      return
-    }
-    let cancelled = false
-    ;(async () => {
-      setLoading(true)
-      setError(null)
-      try {
-        const raw = await apiGet<unknown[]>('/api/v1/portal/tax-invoices', { email })
-        if (!cancelled) setRows((Array.isArray(raw) ? raw : []).map(normalize))
-      } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load self invoices')
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [email])
+  const invoicesQuery = useQuery({
+    queryKey: ['portal-tax-invoices', email],
+    enabled: Boolean(email),
+    staleTime: 30_000,
+    queryFn: async () => {
+      const raw = await apiGet<unknown[]>('/api/v1/portal/tax-invoices', { email })
+      return (Array.isArray(raw) ? raw : []).map(normalize)
+    },
+  })
+  const rows = invoicesQuery.data ?? []
+  const loading = Boolean(email) && invoicesQuery.isLoading
+  const loadError =
+    invoicesQuery.error instanceof Error
+      ? invoicesQuery.error.message
+      : invoicesQuery.error
+        ? 'Failed to load self invoices'
+        : null
+  const error = actionError || loadError
+  const pager = useClientPagination(rows.length, { resetKey: session?.email ?? '' })
 
   async function accept(earningId: number) {
     if (!session?.email || earningId <= 0) return
@@ -116,10 +111,9 @@ export function TaxInvoicePage() {
         `/api/v1/portal/payouts/${earningId}/accept?email=${encodeURIComponent(session.email)}`,
       )
       setNotice(res.message || 'Invoice approved. It is waiting for final finance approval.')
-      const raw = await apiGet<unknown[]>('/api/v1/portal/tax-invoices', { email: session.email })
-      setRows((Array.isArray(raw) ? raw : []).map(normalize))
+      await queryClient.invalidateQueries({ queryKey: ['portal-tax-invoices', session.email] })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not accept this invoice')
+      setActionError(err instanceof Error ? err.message : 'Could not accept this invoice')
     } finally {
       setBusyId(null)
     }
@@ -138,10 +132,9 @@ export function TaxInvoicePage() {
       setNotice(res.message || 'Correction request sent.')
       setRejectFor(null)
       setRejectReason('')
-      const raw = await apiGet<unknown[]>('/api/v1/portal/tax-invoices', { email: session.email })
-      setRows((Array.isArray(raw) ? raw : []).map(normalize))
+      await queryClient.invalidateQueries({ queryKey: ['portal-tax-invoices', session.email] })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send the correction request')
+      setActionError(err instanceof Error ? err.message : 'Could not send the correction request')
     } finally {
       setBusyId(null)
     }

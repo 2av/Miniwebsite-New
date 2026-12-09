@@ -5,7 +5,7 @@ using MiniWebsite.Application.Common.Options;
 using MiniWebsite.Application.Registration.Dtos;
 using MiniWebsite.Domain.Entities;
 using MiniWebsite.Domain.Enums;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System.Security.Cryptography;
 using System.Text;
@@ -36,19 +36,22 @@ public class RegistrationService : IRegistrationService
     private readonly ILibraryEmailSender _mail;
     private readonly IReferralEarningLookup _earnings;
     private readonly AppOptions _app;
+    private readonly ILogger<RegistrationService> _log;
 
     public RegistrationService(
         IApplicationDbContext db,
         IPasswordHasher passwordHasher,
         ILibraryEmailSender mail,
         IReferralEarningLookup earnings,
-        IOptions<AppOptions> app)
+        IOptions<AppOptions> app,
+        ILogger<RegistrationService> log)
     {
         _db = db;
         _passwordHasher = passwordHasher;
         _mail = mail;
         _earnings = earnings;
         _app = app.Value;
+        _log = log;
     }
 
     public Task<ApiResult<RegistrationStartedResponse>> StartCustomerAsync(CustomerRegisterRequest request, string? clientIp, CancellationToken ct = default) =>
@@ -297,8 +300,9 @@ public class RegistrationService : IRegistrationService
                 ["otp_validity"] = "10 minutes",
             }, ct: ct);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _log.LogError(ex, "OTP email failed for {Email}", email);
             pending.IsDeleted = true;
             await _db.SaveChangesAsync(ct);
             return ApiResult<RegistrationStartedResponse>.Fail("Error sending OTP email. Please try again.");

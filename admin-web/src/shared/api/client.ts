@@ -1,5 +1,8 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import { ApiError, readApiEnvelope } from '@web-shared/apiEnvelope'
 import type { ApiResult } from '@/shared/types/api'
+
+export { ApiError }
 import { getSession, setSession, type AdminSession } from '@/features/auth/session'
 
 const baseURL = import.meta.env.VITE_API_BASE_URL || ''
@@ -70,24 +73,8 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
   throw error
 })
 
-export class ApiError extends Error {
-  status?: number
-  errors?: Record<string, string[]> | null
-
-  constructor(message: string, status?: number, errors?: Record<string, string[]> | null) {
-    super(message)
-    this.name = 'ApiError'
-    this.status = status
-    this.errors = errors
-  }
-}
-
 function unwrap<T>(payload: ApiResult<T>, status: number): T {
-  const success = (payload as { Success?: boolean }).Success ?? payload.success
-  const message = (payload as { Message?: string }).Message ?? payload.message
-  const data = ((payload as { Data?: T }).Data ?? payload.data) as T | null | undefined
-  const errors = (payload as { Errors?: Record<string, string[]> }).Errors ?? payload.errors
-
+  const { success, message, data, errors } = readApiEnvelope(payload)
   if (!success) {
     throw new ApiError(message || 'Request failed', status, errors)
   }
@@ -110,13 +97,9 @@ export async function apiSend<T = unknown>(
 ): Promise<{ message?: string | null; data?: T }> {
   try {
     const res = await api.request<ApiResult<T>>({ method, url, data: body })
-    const payload = res.data
-    const success = (payload as { Success?: boolean }).Success ?? payload.success
-    const message = (payload as { Message?: string }).Message ?? payload.message
-    const data = ((payload as { Data?: T }).Data ?? payload.data) as T | undefined
-    const errors = (payload as { Errors?: Record<string, string[]> }).Errors ?? payload.errors
+    const { success, message, data, errors } = readApiEnvelope(res.data)
     if (!success) throw new ApiError(message || 'Request failed', res.status, errors)
-    return { message, data }
+    return { message, data: data as T | undefined }
   } catch (e) {
     throw toApiError(e)
   }
@@ -125,10 +108,9 @@ export async function apiSend<T = unknown>(
 export function toApiError(e: unknown): ApiError {
   const ax = e as AxiosError<ApiResult>
   if (ax?.response?.data) {
-    const d = ax.response.data
-    const message = (d as { Message?: string }).Message ?? d.message ?? ax.message
-    const errors = (d as { Errors?: Record<string, string[]> }).Errors ?? d.errors
-    return new ApiError(message || 'Request failed', ax.response.status, errors)
+    const envelope = readApiEnvelope(ax.response.data)
+    const message = envelope.message ?? ax.message
+    return new ApiError(message || 'Request failed', ax.response.status, envelope.errors)
   }
   if (e instanceof ApiError) return e
   return new ApiError(e instanceof Error ? e.message : 'Network error')

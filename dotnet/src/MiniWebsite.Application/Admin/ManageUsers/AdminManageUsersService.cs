@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using Microsoft.EntityFrameworkCore;
 using MiniWebsite.Application.Admin.EmailTemplates;
 using MiniWebsite.Application.Admin.ManageUsers.Dtos;
 using MiniWebsite.Application.Common.Interfaces;

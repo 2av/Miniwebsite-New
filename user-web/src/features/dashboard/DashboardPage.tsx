@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { apiGet, apiSend } from '@/shared/api/client'
 import { useAuthSession } from '@/shared/auth/useAuthSession'
@@ -186,89 +187,116 @@ function membershipPayLabel(prefix: string) {
   }
 }
 
+type DashboardPayout = {
+  earningId: number
+  invoiceNumber: string
+  amount: number
+  referredEmail?: string | null
+}
+
+type DashboardPayload = {
+  customer: CustomerDashboard | null
+  franchisee: FranchiseeDashboard | null
+  mappedRoleName: string
+  stage: string
+  referralEligibleAt: string | null
+  feeLabel: string
+  payouts: DashboardPayout[]
+  monthlyTarget: number | null
+}
+
+async function loadDashboard(email: string, isFranchisee: boolean, prefix: string, roleName: string): Promise<DashboardPayload> {
+  const payload: DashboardPayload = {
+    customer: null,
+    franchisee: null,
+    mappedRoleName: roleName,
+    stage: '',
+    referralEligibleAt: null,
+    feeLabel: membershipPayLabel(prefix),
+    payouts: [],
+    monthlyTarget: null,
+  }
+
+  if (isFranchisee) {
+    payload.franchisee = normalizeFranchisee(await apiGet<unknown>('/api/v1/dashboard/franchisee', { email }))
+  } else {
+    payload.customer = normalizeCustomer(await apiGet<unknown>('/api/v1/dashboard/customer', { email }))
+  }
+
+  try {
+    const me = await apiGet<Record<string, unknown>>('/api/v1/portal/me', { email })
+    const nextRole = String(me.roleName ?? me.RoleName ?? '').trim()
+    if (nextRole) payload.mappedRoleName = nextRole
+    payload.stage = String(me.onboardingStage ?? me.OnboardingStage ?? '')
+    payload.referralEligibleAt = (me.referralEligibleAt ?? me.ReferralEligibleAt ?? null) as string | null
+    payload.feeLabel = String(me.membershipFeeLabel ?? me.MembershipFeeLabel ?? membershipPayLabel(prefix))
+  } catch {
+    // title falls back to the login role
+  }
+
+  try {
+    const raw = await apiGet<unknown[]>('/api/v1/portal/payouts', { email })
+    if (Array.isArray(raw)) {
+      payload.payouts = raw.map((item) => {
+        const row = (item ?? {}) as Record<string, unknown>
+        return {
+          earningId: Number(row.earningId ?? row.EarningId ?? 0),
+          invoiceNumber: String(row.invoiceNumber ?? row.InvoiceNumber ?? ''),
+          amount: Number(row.amount ?? row.Amount ?? 0),
+          referredEmail: (row.referredEmail ?? row.ReferredEmail) as string | null,
+        }
+      })
+    }
+  } catch {
+    // payouts appear after an invoice is generated
+  }
+
+  if (prefix === 'FST') {
+    try {
+      const summary = await apiGet<Record<string, unknown>>('/api/v1/portal/field-sales/summary', { email })
+      payload.monthlyTarget = Number(summary.monthlyTarget ?? summary.MonthlyTarget ?? 0)
+    } catch {
+      payload.monthlyTarget = 0
+    }
+  }
+
+  return payload
+}
+
 export function DashboardPage() {
   const session = useAuthSession()
   const prefix = (session?.rolePrefix || '').toUpperCase()
   const isFranchisee = prefix === 'FRP' || (!prefix && session?.role === 'FRANCHISEE')
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [customer, setCustomer] = useState<CustomerDashboard | null>(null)
-  const [franchisee, setFranchisee] = useState<FranchiseeDashboard | null>(null)
-  const [mappedRoleName, setMappedRoleName] = useState(session?.roleName ?? '')
-  const [stage, setStage] = useState('')
-  const [referralEligibleAt, setReferralEligibleAt] = useState<string | null>(null)
-  const [feeLabel, setFeeLabel] = useState(membershipPayLabel(prefix))
-  const [payouts, setPayouts] = useState<{ earningId: number; invoiceNumber: string; amount: number; referredEmail?: string | null }[]>([])
+  const dashboardQuery = useQuery({
+    queryKey: ['portal-dashboard', session?.email, isFranchisee, prefix],
+    enabled: Boolean(session?.email),
+    staleTime: 30_000,
+    queryFn: () => loadDashboard(session!.email, isFranchisee, prefix, session?.roleName ?? ''),
+  })
+  const loaded = dashboardQuery.data
+  const loading = session?.email ? dashboardQuery.isLoading : true
+  const error =
+    dashboardQuery.error instanceof Error
+      ? dashboardQuery.error.message
+      : dashboardQuery.error
+        ? 'Failed to load dashboard'
+        : null
+  const customer = loaded?.customer ?? null
+  const franchisee = loaded?.franchisee ?? null
+  const mappedRoleName = loaded?.mappedRoleName || session?.roleName || ''
+  const stage = loaded?.stage ?? ''
+  const referralEligibleAt = loaded?.referralEligibleAt ?? null
+  const feeLabel = loaded?.feeLabel ?? membershipPayLabel(prefix)
+  const monthlyTarget = loaded?.monthlyTarget ?? null
+  const [payouts, setPayouts] = useState<DashboardPayout[]>([])
   const [payoutMsg, setPayoutMsg] = useState<string | null>(null)
   const [shopForm, setShopForm] = useState({ firstName: '', lastName: '', email: '', phone: '' })
   const [shopMsg, setShopMsg] = useState<string | null>(null)
-  const [monthlyTarget, setMonthlyTarget] = useState<number | null>(null)
   const isFsp = prefix === 'FSP'
 
   useEffect(() => {
-    if (!session?.email) return
-    let cancelled = false
-    ;(async () => {
-      setLoading(true)
-      setError(null)
-      try {
-        if (isFranchisee) {
-          const data = await apiGet<unknown>('/api/v1/dashboard/franchisee', { email: session.email })
-          if (!cancelled) setFranchisee(normalizeFranchisee(data))
-        } else {
-          const data = await apiGet<unknown>('/api/v1/dashboard/customer', { email: session.email })
-          if (!cancelled) setCustomer(normalizeCustomer(data))
-        }
-        try {
-          const me = await apiGet<Record<string, unknown>>('/api/v1/portal/me', { email: session.email })
-          const roleName = String(me.roleName ?? me.RoleName ?? '').trim()
-          if (!cancelled && roleName) setMappedRoleName(roleName)
-          if (!cancelled) {
-            setStage(String(me.onboardingStage ?? me.OnboardingStage ?? ''))
-            setReferralEligibleAt((me.referralEligibleAt ?? me.ReferralEligibleAt ?? null) as string | null)
-            setFeeLabel(String(me.membershipFeeLabel ?? me.MembershipFeeLabel ?? membershipPayLabel(prefix)))
-          }
-        } catch {
-          // title falls back to the login role
-        }
-        try {
-          const raw = await apiGet<unknown[]>('/api/v1/portal/payouts', { email: session.email })
-          if (!cancelled && Array.isArray(raw)) {
-            setPayouts(
-              raw.map((item) => {
-                const row = (item ?? {}) as Record<string, unknown>
-                return {
-                  earningId: Number(row.earningId ?? row.EarningId ?? 0),
-                  invoiceNumber: String(row.invoiceNumber ?? row.InvoiceNumber ?? ''),
-                  amount: Number(row.amount ?? row.Amount ?? 0),
-                  referredEmail: (row.referredEmail ?? row.ReferredEmail) as string | null,
-                }
-              }),
-            )
-          }
-        } catch {
-          // payouts appear after an invoice is generated
-        }
-        if (prefix === 'FST') {
-          try {
-            const summary = await apiGet<Record<string, unknown>>('/api/v1/portal/field-sales/summary', {
-              email: session.email,
-            })
-            if (!cancelled) setMonthlyTarget(Number(summary.monthlyTarget ?? summary.MonthlyTarget ?? 0))
-          } catch {
-            if (!cancelled) setMonthlyTarget(0)
-          }
-        }
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load dashboard')
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [session?.email, isFranchisee, prefix])
+    if (loaded) setPayouts(loaded.payouts)
+  }, [loaded])
 
   const managedUsers = franchisee?.managedUsers ?? []
   const cards = customer?.cards ?? []

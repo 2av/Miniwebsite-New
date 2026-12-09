@@ -1,5 +1,4 @@
 using System.Globalization;
-using Microsoft.EntityFrameworkCore;
 using MiniWebsite.Application.Admin.EmailTemplates;
 using MiniWebsite.Application.Admin.InvoicePayouts;
 using MiniWebsite.Application.Admin.ManageReferrals.Dtos;

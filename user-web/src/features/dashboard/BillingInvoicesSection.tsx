@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { apiGet } from '@/shared/api/client'
 import { useAuthSession } from '@/shared/auth/useAuthSession'
 
@@ -47,66 +47,50 @@ function downloadHref(invoiceId: number, email: string) {
   return `/api/v1/portal/invoices/${invoiceId}/html?email=${encodeURIComponent(email)}&download=true`
 }
 
+function mapBilling(raw: Record<string, unknown>): { membership: MembershipInvoice[]; selfInvoices: SelfInvoice[] } {
+  const membershipRaw = (pick(raw, 'membership', 'Membership') as unknown[]) || []
+  const selfRaw = (pick(raw, 'selfInvoices', 'SelfInvoices') as unknown[]) || []
+  return {
+    membership: membershipRaw.map((item) => {
+      const row = (item ?? {}) as Record<string, unknown>
+      return {
+        invoiceId: Number(pick(row, 'invoiceId', 'InvoiceId') ?? 0),
+        year: Number(pick(row, 'year', 'Year') ?? 0),
+        invoiceNumber: text(pick(row, 'invoiceNumber', 'InvoiceNumber')),
+        invoiceDate: text(pick(row, 'invoiceDate', 'InvoiceDate')),
+        planName: text(pick(row, 'planName', 'PlanName')),
+        amount: Number(pick(row, 'amount', 'Amount') ?? 0),
+        status: text(pick(row, 'status', 'Status'), 'Pending'),
+      }
+    }),
+    selfInvoices: selfRaw.map((item) => {
+      const row = (item ?? {}) as Record<string, unknown>
+      return {
+        invoiceId: Number(pick(row, 'invoiceId', 'InvoiceId') ?? 0),
+        invoiceNumber: text(pick(row, 'invoiceNumber', 'InvoiceNumber')),
+        invoiceDate: text(pick(row, 'invoiceDate', 'InvoiceDate')),
+        earningsPeriod: text(pick(row, 'earningsPeriod', 'EarningsPeriod')),
+        financialYear: text(pick(row, 'financialYear', 'FinancialYear')),
+        amount: Number(pick(row, 'amount', 'Amount') ?? 0),
+        status: text(pick(row, 'status', 'Status'), 'Pending'),
+      }
+    }),
+  }
+}
+
 export function BillingInvoicesSection() {
   const session = useAuthSession()
   const email = session?.email ?? ''
-  const [membership, setMembership] = useState<MembershipInvoice[]>([])
-  const [selfInvoices, setSelfInvoices] = useState<SelfInvoice[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!email) {
-      setLoading(false)
-      return
-    }
-    let cancelled = false
-    ;(async () => {
-      setLoading(true)
-      setError(null)
-      try {
-        const raw = await apiGet<Record<string, unknown>>('/api/v1/portal/billing-invoices', { email })
-        const membershipRaw = (pick(raw, 'membership', 'Membership') as unknown[]) || []
-        const selfRaw = (pick(raw, 'selfInvoices', 'SelfInvoices') as unknown[]) || []
-        if (cancelled) return
-        setMembership(
-          membershipRaw.map((item) => {
-            const row = (item ?? {}) as Record<string, unknown>
-            return {
-              invoiceId: Number(pick(row, 'invoiceId', 'InvoiceId') ?? 0),
-              year: Number(pick(row, 'year', 'Year') ?? 0),
-              invoiceNumber: text(pick(row, 'invoiceNumber', 'InvoiceNumber')),
-              invoiceDate: text(pick(row, 'invoiceDate', 'InvoiceDate')),
-              planName: text(pick(row, 'planName', 'PlanName')),
-              amount: Number(pick(row, 'amount', 'Amount') ?? 0),
-              status: text(pick(row, 'status', 'Status'), 'Pending'),
-            }
-          }),
-        )
-        setSelfInvoices(
-          selfRaw.map((item) => {
-            const row = (item ?? {}) as Record<string, unknown>
-            return {
-              invoiceId: Number(pick(row, 'invoiceId', 'InvoiceId') ?? 0),
-              invoiceNumber: text(pick(row, 'invoiceNumber', 'InvoiceNumber')),
-              invoiceDate: text(pick(row, 'invoiceDate', 'InvoiceDate')),
-              earningsPeriod: text(pick(row, 'earningsPeriod', 'EarningsPeriod')),
-              financialYear: text(pick(row, 'financialYear', 'FinancialYear')),
-              amount: Number(pick(row, 'amount', 'Amount') ?? 0),
-              status: text(pick(row, 'status', 'Status'), 'Pending'),
-            }
-          }),
-        )
-      } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load billing invoices')
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [email])
+  const query = useQuery({
+    queryKey: ['portal-billing-invoices', email],
+    enabled: Boolean(email),
+    staleTime: 30_000,
+    queryFn: async () => mapBilling(await apiGet<Record<string, unknown>>('/api/v1/portal/billing-invoices', { email })),
+  })
+  const membership = query.data?.membership ?? []
+  const selfInvoices = query.data?.selfInvoices ?? []
+  const loading = Boolean(email) && query.isLoading
+  const error = query.error instanceof Error ? query.error.message : query.error ? 'Could not load billing invoices' : null
 
   const years = [...new Set(membership.map((row) => row.year))].sort((a, b) => b - a)
 

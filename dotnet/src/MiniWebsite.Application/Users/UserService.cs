@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using MiniWebsite.Application.Common.Interfaces;
 using MiniWebsite.Application.Common.Models;
 using MiniWebsite.Application.Users.Dtos;

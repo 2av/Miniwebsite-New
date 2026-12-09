@@ -1,3 +1,4 @@
+import { FormField } from '@/shared/ui/FormField'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { FileText, RefreshCw, Save } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -149,42 +150,38 @@ export function ManageContentPage({ contentType }: { contentType: ContentTypeVal
           )}
           {!listQuery.isLoading && !listQuery.isError && (
             <>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground">Title *</label>
+                            <FormField label="Title *">
                 <Input
                   value={form.title}
                   onChange={(e) => updateField('title', e.target.value)}
                   placeholder="Page title"
                 />
-              </div>
+              </FormField>
               <div className="grid gap-4 md:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">Meta Description</label>
+                                <FormField label="Meta Description">
                   <Textarea
                     value={form.metaDescription}
                     onChange={(e) => updateField('metaDescription', e.target.value)}
                     rows={3}
                     placeholder="SEO meta description"
                   />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">Meta Keywords</label>
+                </FormField>
+                                <FormField label="Meta Keywords">
                   <Textarea
                     value={form.metaKeywords}
                     onChange={(e) => updateField('metaKeywords', e.target.value)}
                     rows={3}
                     placeholder="keyword1, keyword2"
                   />
-                </div>
+                </FormField>
               </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground">Content</label>
+                            <FormField label="Content">
                 <HtmlRichEditor
                   key={contentType}
                   value={form.content}
                   onChange={(content) => updateField('content', content)}
                 />
-              </div>
+              </FormField>
             </>
           )}
         </CardContent>

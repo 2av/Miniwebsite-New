@@ -1,5 +1,4 @@
 using System.Globalization;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using MiniWebsite.Application.Admin.ManageCards.Dtos;
 using MiniWebsite.Application.Common.Interfaces;

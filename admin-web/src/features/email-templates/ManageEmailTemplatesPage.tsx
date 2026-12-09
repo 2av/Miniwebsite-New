@@ -1,6 +1,8 @@
+import { useDebouncedPageSearch } from '@/shared/lib/useDebouncedPageSearch'
+import { ListPager } from '@/shared/ui/ListPager'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, Mail, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   createEmailTemplate,
   deleteEmailTemplate,
@@ -108,17 +110,7 @@ export function ManageEmailTemplatesPage() {
   const [previewHtml, setPreviewHtml] = useState<{ subject: string; bodyHtml: string } | null>(null)
   const [previewBusy, setPreviewBusy] = useState(false)
 
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      const next = searchInput.trim()
-      setSearch((prev) => {
-        if (prev === next) return prev
-        setPage(1)
-        return next
-      })
-    }, 350)
-    return () => window.clearTimeout(t)
-  }, [searchInput])
+  useDebouncedPageSearch(searchInput, setSearch, setPage)
 
   const filters = useMemo(
     () => ({
@@ -355,29 +347,16 @@ export function ManageEmailTemplatesPage() {
               </TableBody>
             </Table>
           </div>
-          <div className="flex shrink-0 items-center justify-between border-t px-4 py-3 text-sm">
-            <span className="text-slate-500">
-              Showing {templates.length} of {totalCount} · Page {data?.page ?? page} of {pages} · {pageSize} per page
-            </span>
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={page <= 1 || listQuery.isFetching}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Previous
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={page >= pages || listQuery.isFetching}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
+          <ListPager
+            summary={<>Showing {templates.length} of {totalCount} · Page {data?.page ?? page} of {pages} · {pageSize} per page</>}
+            summaryClassName="text-slate-500"
+            summaryTag="span"
+            previousLabel="Previous"
+            previousDisabled={page <= 1 || listQuery.isFetching}
+            nextDisabled={page >= pages || listQuery.isFetching}
+            onPrevious={() => setPage((p) => Math.max(1, p - 1))}
+            onNext={() => setPage((p) => p + 1)}
+          />
         </CardContent>
       </Card>
 

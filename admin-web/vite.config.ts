@@ -8,6 +8,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
+      '@web-shared': path.resolve(__dirname, '../web-shared'),
     },
     extensions: ['.mjs', '.mts', '.ts', '.tsx', '.jsx', '.js'],
   },

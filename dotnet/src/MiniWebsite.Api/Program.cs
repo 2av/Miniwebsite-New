@@ -1,7 +1,9 @@
+using System.IO.Compression;
 using MiniWebsite.Application;
 using MiniWebsite.Api.Middleware;
 using MiniWebsite.Infrastructure;
 using MiniWebsite.Infrastructure.Persistence;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.OpenApi.Models;
 using Serilog;
 
@@ -50,6 +52,15 @@ try
 
     builder.Services.AddHealthChecks();
     builder.Services.AddMemoryCache();
+    builder.Services.AddResponseCompression(options =>
+    {
+        options.EnableForHttps = true;
+        options.Providers.Add<BrotliCompressionProvider>();
+        options.Providers.Add<GzipCompressionProvider>();
+        options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(["application/json"]);
+    });
+    builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+    builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
 
     var app = builder.Build();
 
@@ -69,6 +80,7 @@ try
         }
     }
 
+    app.UseResponseCompression();
     app.UseMiddleware<ExceptionHandlingMiddleware>();
     app.UseSerilogRequestLogging();
 

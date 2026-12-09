@@ -1,9 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
-using Microsoft.EntityFrameworkCore;
 using MiniWebsite.Application.Admin.ManageFaqs.Dtos;
-using MiniWebsite.Application.Common.Interfaces;
 using MiniWebsite.Application.Common.Models;
 using MiniWebsite.Domain.Entities;
 using MiniWebsite.Domain.Common;
@@ -19,11 +17,11 @@ public class AdminManageFaqsService : IAdminManageFaqsService
         new("franchise", "Franchise"),
     ];
 
-    private readonly IApplicationDbContext _db;
+    private readonly IFaqStore _faqs;
 
-    public AdminManageFaqsService(IApplicationDbContext db)
+    public AdminManageFaqsService(IFaqStore faqs)
     {
-        _db = db;
+        _faqs = faqs;
     }
 
     public ManageFaqsMetaDto GetMeta() => new(PageTypes);
@@ -35,19 +33,11 @@ public class AdminManageFaqsService : IAdminManageFaqsService
 
         try
         {
-            var q = ApplyFilters(_db.Faqs.AsNoTracking(), query);
-            var total = await q.CountAsync(ct);
-            var rows = await q
-                .OrderBy(f => f.PageType)
-                .ThenBy(f => f.SortOrder)
-                .ThenBy(f => f.Id)
-                .Skip((query.Page - 1) * query.PageSize)
-                .Take(query.PageSize)
-                .ToListAsync(ct);
+            var page = await _faqs.ListAsync(query, ct);
 
             return ApiResult<ManageFaqsPageDto>.Ok(new ManageFaqsPageDto(
-                rows.Select(MapEntity).ToList(),
-                total,
+                page.Rows.Select(MapEntity).ToList(),
+                page.Total,
                 query.Page,
                 query.PageSize));
         }
@@ -61,7 +51,7 @@ public class AdminManageFaqsService : IAdminManageFaqsService
     {
         try
         {
-            var row = await _db.Faqs.AsNoTracking().FirstOrDefaultAsync(f => f.Id == id, ct);
+            var row = await _faqs.FindReadOnlyAsync(id, ct);
             if (row == null) return ApiResult<ManageFaqRowDto>.Fail("FAQ not found");
             return ApiResult<ManageFaqRowDto>.Ok(MapEntity(row));
         }
@@ -92,8 +82,8 @@ public class AdminManageFaqsService : IAdminManageFaqsService
                 CreatedAt = now,
                 UpdatedAt = now,
             };
-            _db.Faqs.Add(entity);
-            await _db.SaveChangesAsync(ct);
+            _faqs.Add(entity);
+            await _faqs.SaveAsync(ct);
 
             return ApiResult<ManageFaqRowDto>.Ok(MapEntity(entity), "FAQ added successfully!");
         }
@@ -114,7 +104,7 @@ public class AdminManageFaqsService : IAdminManageFaqsService
 
         try
         {
-            var entity = await _db.Faqs.FirstOrDefaultAsync(f => f.Id == id, ct);
+            var entity = await _faqs.FindAsync(id, ct);
             if (entity == null) return ApiResult<ManageFaqRowDto>.Fail("FAQ not found");
 
             entity.PageType = pageType;
@@ -123,7 +113,7 @@ public class AdminManageFaqsService : IAdminManageFaqsService
             entity.SortOrder = sortOrder;
             entity.Status = status;
             entity.UpdatedAt = AppClock.Now;
-            await _db.SaveChangesAsync(ct);
+            await _faqs.SaveAsync(ct);
 
             return ApiResult<ManageFaqRowDto>.Ok(MapEntity(entity), "FAQ updated successfully!");
         }
@@ -137,37 +127,17 @@ public class AdminManageFaqsService : IAdminManageFaqsService
     {
         try
         {
-            var entity = await _db.Faqs.FirstOrDefaultAsync(f => f.Id == id, ct);
+            var entity = await _faqs.FindAsync(id, ct);
             if (entity == null) return ApiResult.Fail("FAQ not found");
 
-            _db.Faqs.Remove(entity);
-            await _db.SaveChangesAsync(ct);
+            _faqs.Remove(entity);
+            await _faqs.SaveAsync(ct);
             return ApiResult.Ok("FAQ deleted successfully!");
         }
         catch (Exception ex)
         {
             return ApiResult.Fail("Error deleting FAQ: " + ex.Message);
         }
-    }
-
-    private static IQueryable<Faq> ApplyFilters(IQueryable<Faq> q, ManageFaqsQuery query)
-    {
-        var pageType = NormalizeFilter(query.PageType);
-        var status = NormalizeFilter(query.Status);
-        if (pageType != null)
-            q = q.Where(f => f.PageType == pageType);
-        if (status != null)
-            q = q.Where(f => f.Status == status);
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var s = query.Search.Trim().ToLower();
-            q = q.Where(f =>
-                f.Question.ToLower().Contains(s)
-                || f.Answer.ToLower().Contains(s));
-        }
-
-        return q;
     }
 
     private static string? Validate(UpsertFaqRequest request, bool requireStatus)
@@ -189,11 +159,6 @@ public class AdminManageFaqsService : IAdminManageFaqsService
 
         return null;
     }
-
-    private static string? NormalizeFilter(string? value) =>
-        string.IsNullOrWhiteSpace(value) || value.Equals("all", StringComparison.OrdinalIgnoreCase)
-            ? null
-            : value.Trim();
 
     private static ManageFaqRowDto MapEntity(Faq f)
     {

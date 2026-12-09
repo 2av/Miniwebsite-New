@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuthSession } from '@/shared/auth/useAuthSession'
 import { isSessionValid, LOGIN_PATH, redirectToLogin } from '@/shared/auth/session'
@@ -25,7 +26,11 @@ export function WebsiteBuilderLayout() {
     return <Navigate to="/website/business-name" replace />
   }
 
-  return <Outlet context={{ cardId, email: session.email }} />
+  return (
+    <Suspense fallback={null}>
+      <Outlet context={{ cardId, email: session.email }} />
+    </Suspense>
+  )
 }
 
 export type WebsiteOutletContext = { cardId: number | null; email: string }

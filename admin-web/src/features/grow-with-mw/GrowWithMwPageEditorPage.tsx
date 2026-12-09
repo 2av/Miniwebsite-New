@@ -1,3 +1,4 @@
+import { FormField } from '@/shared/ui/FormField'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowLeft, ArrowUp, ExternalLink, Save } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -332,10 +333,5 @@ export function GrowWithMwPageEditorPage() {
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <label className="text-xs font-medium text-muted-foreground">{label}</label>
-      {children}
-    </div>
-  )
+  return <FormField label={label}>{children}</FormField>
 }

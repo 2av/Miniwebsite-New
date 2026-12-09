@@ -1,3 +1,9 @@
+import { TableMessageRow } from '@/shared/ui/TableMessageRow'
+import { useDebouncedPageSearch } from '@/shared/lib/useDebouncedPageSearch'
+import { FormField } from '@/shared/ui/FormField'
+import { FilterSearch } from '@/shared/ui/FilterSearch'
+import { listPageCount } from '@/shared/lib/listPage'
+import { ListPager } from '@/shared/ui/ListPager'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Download,
@@ -5,12 +11,10 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  Search,
   Trash2,
   Upload,
-  X,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   createCategory,
   deleteCategory,
@@ -116,17 +120,7 @@ export function ManageCategoriesPage() {
   const [importBusy, setImportBusy] = useState(false)
   const [exportBusy, setExportBusy] = useState(false)
 
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      const next = searchInput.trim()
-      setSearch((prev) => {
-        if (prev === next) return prev
-        setPage(1)
-        return next
-      })
-    }, 350)
-    return () => window.clearTimeout(t)
-  }, [searchInput])
+  useDebouncedPageSearch(searchInput, setSearch, setPage)
 
   const filters = useMemo(
     () => ({
@@ -146,7 +140,7 @@ export function ManageCategoriesPage() {
 
   const data = listQuery.data
   const categories = data?.categories ?? []
-  const pages = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : 1
+  const pages = listPageCount(data)
   const hasSearch = Boolean(searchInput.trim())
   const activeFilterCount = (hasSearch ? 1 : 0) + (active !== 'all' ? 1 : 0)
 
@@ -328,29 +322,13 @@ export function ManageCategoriesPage() {
         onOpenChange={setFiltersOpen}
         onClear={activeFilterCount > 0 ? clearFilters : undefined}
       >
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground">Search</label>
-          <div className="relative">
-            <Search size={16} className="pointer-events-none absolute top-2.5 left-3 text-muted-foreground" />
-            <Input
-              className="pr-9 pl-9"
-              placeholder="Heading, category, slug, keywords…"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-            />
-            {hasSearch && (
-              <button
-                type="button"
-                className="absolute top-2 right-2 rounded-md p-1 text-muted-foreground hover:bg-muted"
-                onClick={() => setSearchInput('')}
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground">Active</label>
+        <FilterSearch
+          placeholder="Heading, category, slug, keywords…"
+          value={searchInput}
+          onChange={setSearchInput}
+          showClear={hasSearch}
+        />
+                <FormField label="Active">
           <Select
             value={active}
             onValueChange={(v) => {
@@ -367,7 +345,7 @@ export function ManageCategoriesPage() {
               <SelectItem value="inactive">Inactive</SelectItem>
             </SelectContent>
           </Select>
-        </div>
+        </FormField>
       </FiltersDrawer>
 
       <Card className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden py-0">
@@ -398,18 +376,14 @@ export function ManageCategoriesPage() {
               <TableBody>
                 {listQuery.isLoading && <TableSkeletonRows columns={11} />}
                 {listQuery.isError && (
-                  <TableRow>
-                    <TableCell colSpan={11} className="py-10 text-center text-destructive">
-                      {(listQuery.error as Error).message}
-                    </TableCell>
-                  </TableRow>
+                  <TableMessageRow columns={11} tone="danger">
+{(listQuery.error as Error).message}
+</TableMessageRow>
                 )}
                 {!listQuery.isLoading && !listQuery.isError && categories.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={11} className="py-10 text-center text-muted-foreground">
-                      No categories found. Import CSV or add a row.
-                    </TableCell>
-                  </TableRow>
+                  <TableMessageRow columns={11} tone="muted">
+No categories found. Import CSV or add a row.
+</TableMessageRow>
                 )}
                 {categories.map((row) => (
                   <TableRow key={row.id}>
@@ -470,29 +444,14 @@ export function ManageCategoriesPage() {
             </Table>
           </div>
 
-          <div className="flex shrink-0 items-center justify-between border-t px-4 py-3 text-sm">
-            <div className="text-muted-foreground">
-              Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} · 10 per page
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1 || listQuery.isFetching}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Prev
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= pages || listQuery.isFetching}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
+          <ListPager
+            summary={<>Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} · 10 per page</>}
+            previousLabel="Prev"
+            previousDisabled={page <= 1 || listQuery.isFetching}
+            nextDisabled={page >= pages || listQuery.isFetching}
+            onPrevious={() => setPage((p) => Math.max(1, p - 1))}
+            onNext={() => setPage((p) => p + 1)}
+          />
         </CardContent>
       </Card>
 
@@ -605,8 +564,7 @@ export function ManageCategoriesPage() {
             </DrawerDescription>
           </DrawerHeader>
           <div className="space-y-4 px-4 pb-2">
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">CSV file</label>
+                        <FormField label="CSV file">
               <Input
                 ref={fileRef}
                 type="file"
@@ -616,7 +574,7 @@ export function ManageCategoriesPage() {
               {importFile && (
                 <p className="text-xs text-muted-foreground">{importFile.name}</p>
               )}
-            </div>
+            </FormField>
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={skipDuplicates} onCheckedChange={(v) => setSkipDuplicates(v === true)} />
               Skip duplicates (keep existing rows)
@@ -660,10 +618,5 @@ export function ManageCategoriesPage() {
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <label className="text-xs font-medium text-muted-foreground">{label}</label>
-      {children}
-    </div>
-  )
+  return <FormField label={label}>{children}</FormField>
 }

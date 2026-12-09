@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { Outlet } from 'react-router-dom'
 import { PublicFooter } from '@/components/layout/PublicFooter'
 import { PublicHeader } from '@/components/layout/PublicHeader'
@@ -10,7 +11,9 @@ export function PublicLayout() {
     <div className="flex min-h-dvh flex-col bg-white">
       <PublicHeader />
       <main className="flex-1">
-        <Outlet />
+        <Suspense fallback={null}>
+          <Outlet />
+        </Suspense>
       </main>
       <PublicFooter />
     </div>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { apiGet, apiUploadForm } from '@/shared/api/client'
 import { PortalPageHeader } from '@/components/layout/PortalPageHeader'
 import { useAuthSession } from '@/shared/auth/useAuthSession'
@@ -137,6 +138,16 @@ function mapProfile(raw: Record<string, unknown>, fallback?: { name?: string; em
 
 export function IdCardPage() {
   const session = useAuthSession()
+  const email = session?.email
+  const idCardQuery = useQuery({
+    queryKey: ['portal-id-card', email, session?.name, session?.role],
+    enabled: Boolean(email),
+    staleTime: 30_000,
+    queryFn: async () => {
+      const raw = await apiGet<Record<string, unknown>>('/api/v1/portal/id-card', { email })
+      return mapProfile(raw, { name: session?.name, email, role: session?.role })
+    },
+  })
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -163,21 +174,11 @@ export function IdCardPage() {
   const baseSizeRef = useRef({ w: 443, h: 685 })
 
   useEffect(() => {
-    if (!session?.email) return
-    const email = session.email
-    const fallback = { name: session.name, email: session.email, role: session.role }
-    ;(async () => {
-      try {
-        const raw = await apiGet<Record<string, unknown>>('/api/v1/portal/id-card', { email })
-        const mapped = mapProfile(raw, fallback)
-        setProfile(mapped)
-        if (mapped.profileImageUrl) setPreviewUrl(profileImageFileUrl(email, Date.now()))
-        else setPreviewUrl(null)
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Failed to load')
-      }
-    })()
-  }, [session?.email, session?.name, session?.role])
+    if (!idCardQuery.data || !email) return
+    setProfile(idCardQuery.data)
+    if (idCardQuery.data.profileImageUrl) setPreviewUrl(profileImageFileUrl(email, Date.now()))
+    else setPreviewUrl(null)
+  }, [idCardQuery.data, email])
 
   // Load background once (public copy first, then PHP assets)
   useEffect(() => {
@@ -436,7 +437,11 @@ export function IdCardPage() {
     <>
       <PortalPageHeader title="ID Card" />
 
-      {error && <div className="alert alert-danger">{error}</div>}
+      {(error || idCardQuery.error) && (
+        <div className="alert alert-danger">
+          {error || (idCardQuery.error instanceof Error ? idCardQuery.error.message : 'Failed to load')}
+        </div>
+      )}
       {alert && (
         <div className={`alert alert-${alert.type} alert-dismissible fade show`} role="alert">
           {alert.text}

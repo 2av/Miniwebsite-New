@@ -1,6 +1,11 @@
+import { TableMessageRow } from '@/shared/ui/TableMessageRow'
+import { useDebouncedPageSearch } from '@/shared/lib/useDebouncedPageSearch'
+import { FilterSearch } from '@/shared/ui/FilterSearch'
+import { listPageCount } from '@/shared/lib/listPage'
+import { ListPager } from '@/shared/ui/ListPager'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, ExternalLink, Eye, Pencil, Plus, RefreshCw, Search, Share2, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { Download, ExternalLink, Eye, Pencil, Plus, RefreshCw, Share2 } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import {
   activateFranchisee,
   createFranchisee,
@@ -73,17 +78,7 @@ export function FranchiseesPage() {
   const [showResetConfirm, setShowResetConfirm] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
 
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      const next = searchInput.trim()
-      setSearch((prev) => {
-        if (prev === next) return prev
-        setPage(1)
-        return next
-      })
-    }, 350)
-    return () => window.clearTimeout(t)
-  }, [searchInput])
+  useDebouncedPageSearch(searchInput, setSearch, setPage)
 
   const filters = useMemo(() => ({ page, pageSize: 10, search: search || undefined }), [page, search])
   const queryKey = useMemo(() => ['franchisees', filters] as const, [filters])
@@ -115,7 +110,7 @@ export function FranchiseesPage() {
 
   const data = listQuery.data
   const rows = data?.franchisees ?? []
-  const pages = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : 1
+  const pages = listPageCount(data)
   const hasSearch = Boolean(searchInput.trim())
   const activeFilterCount = hasSearch ? 1 : 0
 
@@ -150,27 +145,12 @@ export function FranchiseesPage() {
         onOpenChange={setFiltersOpen}
         onClear={activeFilterCount > 0 ? clearFilters : undefined}
       >
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground">Search</label>
-          <div className="relative">
-            <Search size={16} className="pointer-events-none absolute top-2.5 left-3 text-muted-foreground" />
-            <Input
-              className="pr-9 pl-9"
-              placeholder="Email / name / phone…"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-            />
-            {hasSearch && (
-              <button
-                type="button"
-                className="absolute top-2 right-2 rounded-md p-1 text-muted-foreground hover:bg-muted"
-                onClick={() => setSearchInput('')}
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-        </div>
+        <FilterSearch
+          placeholder="Email / name / phone…"
+          value={searchInput}
+          onChange={setSearchInput}
+          showClear={hasSearch}
+        />
       </FiltersDrawer>
 
       <Card className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden py-0">
@@ -209,18 +189,14 @@ export function FranchiseesPage() {
               <TableBody>
                 {listQuery.isLoading && <TableSkeletonRows columns={16} />}
                 {listQuery.isError && (
-                  <TableRow>
-                    <TableCell colSpan={16} className="px-4 py-10 text-center text-destructive">
-                      {(listQuery.error as Error).message}
-                    </TableCell>
-                  </TableRow>
+                  <TableMessageRow columns={16} tone="danger" padded>
+{(listQuery.error as Error).message}
+</TableMessageRow>
                 )}
                 {!listQuery.isLoading && !listQuery.isError && rows.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={16} className="px-4 py-10 text-center text-muted-foreground">
-                      No franchisees found
-                    </TableCell>
-                  </TableRow>
+                  <TableMessageRow columns={16} tone="muted" padded>
+No franchisees found
+</TableMessageRow>
                 )}
                 {rows.map((f) => (
                   <Row
@@ -239,29 +215,14 @@ export function FranchiseesPage() {
             </Table>
           </div>
 
-          <div className="flex shrink-0 items-center justify-between border-t px-4 py-3 text-sm">
-            <div className="text-muted-foreground">
-              Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} · 10 per page
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1 || listQuery.isFetching}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Prev
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= pages || listQuery.isFetching}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
+          <ListPager
+            summary={<>Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} · 10 per page</>}
+            previousLabel="Prev"
+            previousDisabled={page <= 1 || listQuery.isFetching}
+            nextDisabled={page >= pages || listQuery.isFetching}
+            onPrevious={() => setPage((p) => Math.max(1, p - 1))}
+            onNext={() => setPage((p) => p + 1)}
+          />
         </CardContent>
       </Card>
 

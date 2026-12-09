@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { apiGet, apiSend, ApiError } from '@/shared/api/client'
 import { useAuthSession } from '@/shared/auth/useAuthSession'
@@ -341,6 +342,14 @@ const FAILURE_MESSAGE =
 
 export function VerificationPage() {
   const session = useAuthSession()
+  const queryClient = useQueryClient()
+  const email = session?.email
+  const verificationQuery = useQuery({
+    queryKey: ['portal-verification', email],
+    enabled: Boolean(email),
+    staleTime: 30_000,
+    queryFn: async () => normalize(await apiGet<unknown>('/api/v1/portal/verification', { email })),
+  })
   const [data, setData] = useState<VerificationData | null>(null)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [accepted, setAccepted] = useState(false)
@@ -372,35 +381,17 @@ export function VerificationPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [errorTick])
 
-  async function load() {
-    if (!session?.email) return
-    const raw = await apiGet<unknown>('/api/v1/portal/verification', { email: session.email })
-    const page = normalize(raw)
-    setData(page)
-    setForm(formFrom(page))
-    setAccepted(page.isLocked && page.electronicAcceptance)
-  }
+  useEffect(() => {
+    if (!verificationQuery.data) return
+    setData(verificationQuery.data)
+    setForm(formFrom(verificationQuery.data))
+    setAccepted(verificationQuery.data.isLocked && verificationQuery.data.electronicAcceptance)
+  }, [verificationQuery.data])
 
   useEffect(() => {
-    if (!session?.email) return
-    let cancelled = false
-    ;(async () => {
-      try {
-        setError(null)
-        const raw = await apiGet<unknown>('/api/v1/portal/verification', { email: session.email })
-        if (cancelled) return
-        const page = normalize(raw)
-        setData(page)
-        setForm(formFrom(page))
-        setAccepted(page.isLocked && page.electronicAcceptance)
-      } catch (e) {
-        if (!cancelled) showError(e instanceof Error ? e.message : 'Failed to load')
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [session?.email])
+    if (!verificationQuery.error) return
+    showError(verificationQuery.error instanceof Error ? verificationQuery.error.message : 'Failed to load')
+  }, [verificationQuery.error])
 
   function setField<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }))
@@ -488,7 +479,13 @@ export function VerificationPage() {
         agreementVersion: data.agreementVersion,
       })
       setMsg(res.message || SUCCESS_MESSAGE)
-      await load()
+      await queryClient.invalidateQueries({ queryKey: ['portal-verification', session.email] })
+      const page = queryClient.getQueryData<VerificationData>(['portal-verification', session.email])
+      if (page) {
+        setData(page)
+        setForm(formFrom(page))
+        setAccepted(page.isLocked && page.electronicAcceptance)
+      }
     } catch (err) {
       showError(err instanceof ApiError ? err.message || FAILURE_MESSAGE : FAILURE_MESSAGE)
     } finally {

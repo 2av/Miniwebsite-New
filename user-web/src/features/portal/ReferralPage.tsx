@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { apiGet } from '@/shared/api/client'
 import { useAuthSession } from '@/shared/auth/useAuthSession'
 import { siteUrl } from '@/lib/utils'
@@ -118,25 +118,14 @@ function Status({ label, className }: { label: string; className: string }) {
 
 export function ReferralPage({ title }: { title?: string } = {}) {
   const session = useAuthSession()
-  const [data, setData] = useState<ReferralData | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!session?.email) return
-    let cancelled = false
-    ;(async () => {
-      try {
-        setError(null)
-        const raw = await apiGet<unknown>('/api/v1/portal/referral', { email: session.email })
-        if (!cancelled) setData(normalize(raw))
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load')
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [session?.email])
+  const query = useQuery({
+    queryKey: ['portal-referral', session?.email],
+    enabled: Boolean(session?.email),
+    staleTime: 30_000,
+    queryFn: async () => normalize(await apiGet<unknown>('/api/v1/portal/referral', { email: session!.email })),
+  })
+  const data = query.data ?? null
+  const error = query.error instanceof Error ? query.error.message : query.error ? 'Failed to load' : null
 
   const pageTitle = title || data?.pageTitle || 'Referral Details'
   const referredUsers = data?.referredUsers ?? []

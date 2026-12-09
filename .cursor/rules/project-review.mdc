@@ -1,0 +1,13 @@
+---
+description: Run the project structure and speed review. Use when the user asks to review, grade, check architecture, performance, project structure, or to run Review.md.
+alwaysApply: false
+---
+
+# Project review
+
+When the user asks to review the project, grade it, check structure or speed, or run the review:
+
+1. Read `Review.md` at the repository root first and follow **How to run a review** and **Target and pass mark**.
+2. The target is **10/10** on every area. If any area scores **under 9**, improve it in the same run. Work the lowest scores first, using the safe improvement order in `Review.md`.
+3. Do not change product behavior. Structure and speed edits stay behavior-preserving unless the user explicitly asks for a behavior change.
+4. Re-score after the improvements. Replace the scorecard and evidence in `Review.md` and append a **History** row. Keep older rows.

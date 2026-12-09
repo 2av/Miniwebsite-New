@@ -1,6 +1,10 @@
+import { TableMessageRow } from '@/shared/ui/TableMessageRow'
+import { useDebouncedPageSearch } from '@/shared/lib/useDebouncedPageSearch'
+import { listPageCount } from '@/shared/lib/listPage'
+import { ListPager } from '@/shared/ui/ListPager'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BadgeIndianRupee, Pencil, Plus, Power, RefreshCw, Search, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   createPricing,
   deletePricing,
@@ -134,17 +138,7 @@ export function ManagePricingPage() {
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
   const [confirmBusy, setConfirmBusy] = useState(false)
 
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      const next = searchInput.trim()
-      setSearch((prev) => {
-        if (prev === next) return prev
-        setPage(1)
-        return next
-      })
-    }, 350)
-    return () => window.clearTimeout(t)
-  }, [searchInput])
+  useDebouncedPageSearch(searchInput, setSearch, setPage)
 
   const filters = useMemo(
     () => ({
@@ -171,7 +165,7 @@ export function ManagePricingPage() {
 
   const data = listQuery.data
   const items = data?.items ?? []
-  const pages = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : 1
+  const pages = listPageCount(data)
   const hasSearch = Boolean(searchInput.trim())
   const activeFilterCount =
     (hasSearch ? 1 : 0) + (categoryFilter !== 'all' ? 1 : 0) + (status !== 'all' ? 1 : 0)
@@ -329,11 +323,9 @@ export function ManagePricingPage() {
               <TableBody>
                 {listQuery.isLoading && <TableSkeletonRows columns={7} />}
                 {!listQuery.isLoading && items.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
-                      No pricing plans found.
-                    </TableCell>
-                  </TableRow>
+                  <TableMessageRow columns={7} tone="muted">
+No pricing plans found.
+</TableMessageRow>
                 )}
                 {items.map((row) => (
                     <TableRow key={row.id}>
@@ -381,29 +373,14 @@ export function ManagePricingPage() {
             </Table>
           </div>
 
-          <div className="flex shrink-0 items-center justify-between border-t px-4 py-3 text-sm">
-            <div className="text-muted-foreground">
-              Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} · 10 per page
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1 || listQuery.isFetching}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Prev
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= pages || listQuery.isFetching}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
+          <ListPager
+            summary={<>Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} · 10 per page</>}
+            previousLabel="Prev"
+            previousDisabled={page <= 1 || listQuery.isFetching}
+            nextDisabled={page >= pages || listQuery.isFetching}
+            onPrevious={() => setPage((p) => Math.max(1, p - 1))}
+            onNext={() => setPage((p) => p + 1)}
+          />
         </CardContent>
       </Card>
 

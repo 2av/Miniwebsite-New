@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using MiniWebsite.Application.Common.Interfaces;
 
 namespace MiniWebsite.Application.Common;
@@ -11,11 +10,16 @@ public readonly record struct CardSale(string Status, DateTime? PaidOn, decimal?
     public bool Paid => CardSales.IsPaid(Status);
 }
 
+public sealed record InvoiceSaleRow(int CardId, int Id, string PaymentStatus, DateTime? PaymentDate, decimal? Amount);
+
 public static class CardSales
 {
     public static bool IsPaid(string? status) =>
         string.Equals(status, "Success", StringComparison.OrdinalIgnoreCase)
         || string.Equals(status, "Paid", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Exact payment words used by the referral paid-user join. Lowercase does not count.</summary>
+    public static bool ExactPaid(string? status) => status == "Success" || status == "Paid";
 
     public static CardSale For(IReadOnlyDictionary<int, CardSale> sales, int cardId) =>
         sales.TryGetValue(cardId, out var sale) ? sale : CardSale.Unpaid;
@@ -25,21 +29,24 @@ public static class CardSales
         IReadOnlyCollection<int> cardIds,
         CancellationToken ct)
     {
-        var map = new Dictionary<int, CardSale>();
-        if (cardIds.Count == 0) return map;
+        if (cardIds.Count == 0) return new Dictionary<int, CardSale>();
 
         var rows = await db.Invoices.AsNoTracking()
             .Where(i => i.CardId != null && cardIds.Contains(i.CardId.Value))
-            .Select(i => new
-            {
-                CardId = i.CardId!.Value,
+            .Select(i => new InvoiceSaleRow(
+                i.CardId!.Value,
                 i.Id,
                 i.PaymentStatus,
                 i.PaymentDate,
-                i.TotalAmount,
-            })
+                i.TotalAmount))
             .ToListAsync(ct);
 
+        return FromRows(rows);
+    }
+
+    public static Dictionary<int, CardSale> FromRows(IEnumerable<InvoiceSaleRow> rows)
+    {
+        var map = new Dictionary<int, CardSale>();
         foreach (var group in rows.GroupBy(r => r.CardId))
         {
             var paid = group
@@ -48,7 +55,7 @@ public static class CardSales
                 .ThenByDescending(r => r.Id)
                 .FirstOrDefault();
             var chosen = paid ?? group.OrderByDescending(r => r.Id).First();
-            map[group.Key] = new CardSale(chosen.PaymentStatus, chosen.PaymentDate, chosen.TotalAmount);
+            map[group.Key] = new CardSale(chosen.PaymentStatus, chosen.PaymentDate, chosen.Amount);
         }
 
         return map;

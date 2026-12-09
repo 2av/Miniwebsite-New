@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { apiGet } from '@/shared/api/client'
 import { useAuthSession } from '@/shared/auth/useAuthSession'
 import { PortalPageHeader } from '@/components/layout/PortalPageHeader'
@@ -68,77 +69,70 @@ export function KitPage() {
   const [folderId, setFolderId] = useState(0)
   const [folders, setFolders] = useState<Folder[]>([])
   const [items, setItems] = useState<Item[]>([])
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
   const [trail, setTrail] = useState<Crumb[]>([])
 
   const heading = 'Marketing Resources'
+  const kitQuery = useQuery({
+    queryKey: ['portal-kit', session?.email, category, folderId],
+    enabled: Boolean(session?.email),
+    staleTime: 30_000,
+    queryFn: async () => {
+      const raw = await apiGet<Record<string, unknown>>('/api/v1/portal/kit', {
+        email: session!.email,
+        category,
+        folderId,
+      })
+      const f = ((raw.subfolders ?? raw.Subfolders ?? raw.folders ?? raw.Folders) as unknown[]) || []
+      const i = ((raw.items ?? raw.Items) as unknown[]) || []
+      const crumbs = ((raw.breadcrumb ?? raw.Breadcrumb) as unknown[]) || []
+      return {
+        folders: f
+          .map((x) => {
+            const o = (x ?? {}) as Record<string, unknown>
+            return {
+              id: Number(o.id ?? o.Id),
+              title: String(o.title ?? o.Title ?? 'Folder'),
+              status: String(o.status ?? o.Status ?? 'active').toLowerCase(),
+              itemCount: Number(o.directItemCount ?? o.DirectItemCount ?? o.itemCount ?? 0),
+              subfolderCount: Number(o.subfolderCount ?? o.SubfolderCount ?? 0),
+            }
+          })
+          .filter((x) => x.id > 0 && x.status !== 'inactive'),
+        items: i
+          .map((x) => {
+            const o = (x ?? {}) as Record<string, unknown>
+            return {
+              id: Number(o.id ?? o.Id),
+              title: String(o.title ?? o.Title ?? 'Item'),
+              type: String(o.type ?? o.Type ?? '').toLowerCase(),
+              status: String(o.status ?? o.Status ?? 'active').toLowerCase(),
+              url: String(o.fileUrl ?? o.FileUrl ?? o.url ?? o.Url ?? ''),
+              filePath: String(o.filePath ?? o.FilePath ?? ''),
+              videoUrl: (o.videoUrl ?? o.VideoUrl) as string | null,
+            }
+          })
+          .filter((x) => x.id > 0 && x.status !== 'inactive'),
+        trail: crumbs
+          .map((c) => {
+            const o = (c ?? {}) as Record<string, unknown>
+            const id = Number(o.id ?? o.Id ?? 0)
+            const title = String(o.title ?? o.Title ?? '')
+            return { id, title }
+          })
+          .filter((c) => c.id > 0 && c.title.toLowerCase() !== 'root'),
+      }
+    },
+  })
 
   useEffect(() => {
-    if (!session?.email) return
-    let cancelled = false
-    ;(async () => {
-      setLoading(true)
-      try {
-        const raw = await apiGet<Record<string, unknown>>('/api/v1/portal/kit', {
-          email: session.email,
-          category,
-          folderId,
-        })
-        if (cancelled) return
-        const f = ((raw.subfolders ?? raw.Subfolders ?? raw.folders ?? raw.Folders) as unknown[]) || []
-        const i = ((raw.items ?? raw.Items) as unknown[]) || []
-        setFolders(
-          f
-            .map((x) => {
-              const o = (x ?? {}) as Record<string, unknown>
-              return {
-                id: Number(o.id ?? o.Id),
-                title: String(o.title ?? o.Title ?? 'Folder'),
-                status: String(o.status ?? o.Status ?? 'active').toLowerCase(),
-                itemCount: Number(o.directItemCount ?? o.DirectItemCount ?? o.itemCount ?? 0),
-                subfolderCount: Number(o.subfolderCount ?? o.SubfolderCount ?? 0),
-              }
-            })
-            .filter((x) => x.id > 0 && x.status !== 'inactive'),
-        )
-        setItems(
-          i
-            .map((x) => {
-              const o = (x ?? {}) as Record<string, unknown>
-              return {
-                id: Number(o.id ?? o.Id),
-                title: String(o.title ?? o.Title ?? 'Item'),
-                type: String(o.type ?? o.Type ?? '').toLowerCase(),
-                status: String(o.status ?? o.Status ?? 'active').toLowerCase(),
-                url: String(o.fileUrl ?? o.FileUrl ?? o.url ?? o.Url ?? ''),
-                filePath: String(o.filePath ?? o.FilePath ?? ''),
-                videoUrl: (o.videoUrl ?? o.VideoUrl) as string | null,
-              }
-            })
-            .filter((x) => x.id > 0 && x.status !== 'inactive'),
-        )
-        const crumbs = ((raw.breadcrumb ?? raw.Breadcrumb) as unknown[]) || []
-        setTrail(
-          crumbs
-            .map((c) => {
-              const o = (c ?? {}) as Record<string, unknown>
-              const id = Number(o.id ?? o.Id ?? 0)
-              const title = String(o.title ?? o.Title ?? '')
-              return { id, title }
-            })
-            .filter((c) => c.id > 0 && c.title.toLowerCase() !== 'root'),
-        )
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load kit')
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [category, folderId, session?.email])
+    if (!kitQuery.data) return
+    setFolders(kitQuery.data.folders)
+    setItems(kitQuery.data.items)
+    setTrail(kitQuery.data.trail)
+  }, [kitQuery.data])
+
+  const loading = Boolean(session?.email) && kitQuery.isFetching && !kitQuery.data
+  const error = kitQuery.error instanceof Error ? kitQuery.error.message : kitQuery.error ? 'Failed to load kit' : null
 
   function openFolder(id: number) {
     setFolderId(id)

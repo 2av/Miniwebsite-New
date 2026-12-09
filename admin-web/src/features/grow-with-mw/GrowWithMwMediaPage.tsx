@@ -1,3 +1,4 @@
+import { TableMessageRow } from '@/shared/ui/TableMessageRow'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Copy, Images, RefreshCw, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
@@ -100,11 +101,9 @@ export function GrowWithMwMediaPage() {
               <TableBody>
                 {listQuery.isLoading && <TableSkeletonRows columns={6} />}
                 {!listQuery.isLoading && items.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
-                      No uploads yet.
-                    </TableCell>
-                  </TableRow>
+                  <TableMessageRow columns={6} tone="muted">
+No uploads yet.
+</TableMessageRow>
                 )}
                 {items.map((m) => (
                   <TableRow key={m.id}>

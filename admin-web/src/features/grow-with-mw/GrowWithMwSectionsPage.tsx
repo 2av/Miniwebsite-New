@@ -1,3 +1,5 @@
+import { TableMessageRow } from '@/shared/ui/TableMessageRow'
+import { FormField } from '@/shared/ui/FormField'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Folders, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
@@ -206,11 +208,9 @@ export function GrowWithMwSectionsPage() {
                 <TableBody>
                   {listQuery.isLoading && <TableSkeletonRows columns={5} />}
                   {!listQuery.isLoading && sections.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
-                        No sections yet.
-                      </TableCell>
-                    </TableRow>
+                    <TableMessageRow columns={5} tone="muted">
+No sections yet.
+</TableMessageRow>
                   )}
                   {sections.map((s, i) => (
                     <TableRow key={s.id}>
@@ -279,10 +279,5 @@ export function GrowWithMwSectionsPage() {
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <label className="text-xs font-medium text-muted-foreground">{label}</label>
-      {children}
-    </div>
-  )
+  return <FormField label={label}>{children}</FormField>
 }

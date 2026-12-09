@@ -37,7 +37,7 @@ import {
   BadgeIndianRupee,
   HandCoins,
 } from 'lucide-react'
-import { useMemo, useState, type ComponentType } from 'react'
+import { Suspense, useMemo, useState, type ComponentType } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
 import { logout } from '@/features/auth/api'
@@ -549,7 +549,9 @@ export function AdminLayout() {
         </header>
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-4 md:p-6">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <Outlet />
+            <Suspense fallback={null}>
+              <Outlet />
+            </Suspense>
           </div>
         </main>
       </div>

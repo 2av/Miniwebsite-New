@@ -1,6 +1,12 @@
+import { TableMessageRow } from '@/shared/ui/TableMessageRow'
+import { useDebouncedPageSearch } from '@/shared/lib/useDebouncedPageSearch'
+import { FormField } from '@/shared/ui/FormField'
+import { FilterSearch } from '@/shared/ui/FilterSearch'
+import { listPageCount } from '@/shared/lib/listPage'
+import { ListPager } from '@/shared/ui/ListPager'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { FileSearch, RefreshCw, Search, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { FileSearch, RefreshCw } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { fetchDocumentReviews, NOT_APPROVED_STATUS } from '@/features/document-review/api'
 import { VerificationReviewPanel } from '@/features/onboarding/VerificationReviewDialog'
 import {
@@ -15,7 +21,7 @@ import { FiltersButton, FiltersDrawer } from '@/shared/ui/FiltersDrawer'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+
 import {
   Select,
   SelectContent,
@@ -54,17 +60,7 @@ export function DocumentReviewPage() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [reviewUserId, setReviewUserId] = useState<number | null>(null)
 
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      const next = searchInput.trim()
-      setSearch((prev) => {
-        if (prev === next) return prev
-        setPage(1)
-        return next
-      })
-    }, 350)
-    return () => window.clearTimeout(t)
-  }, [searchInput])
+  useDebouncedPageSearch(searchInput, setSearch, setPage)
 
   const filters = useMemo(
     () => ({
@@ -84,7 +80,7 @@ export function DocumentReviewPage() {
 
   const data = listQuery.data
   const rows = data?.rows ?? []
-  const pages = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : 1
+  const pages = listPageCount(data)
   const hasSearch = Boolean(searchInput.trim())
   const activeFilterCount = (type === 'all' ? 0 : 1) + (status === NOT_APPROVED_STATUS ? 0 : 1) + (search ? 1 : 0)
   const statusLabel = STATUS_OPTIONS.find((option) => option.value === status)?.label ?? 'Not Approved'
@@ -123,29 +119,13 @@ export function DocumentReviewPage() {
         description="Type starts on all user types. Status starts on Not Approved: submitted, under review, correction required, and rejected."
         onClear={activeFilterCount > 0 ? clearFilters : undefined}
       >
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground">Search</label>
-          <div className="relative">
-            <Search size={16} className="pointer-events-none absolute top-2.5 left-3 text-muted-foreground" />
-            <Input
-              className="pr-9 pl-9"
-              placeholder="Name, email, PAN, GSTIN, or user ID…"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-            />
-            {hasSearch && (
-              <button
-                type="button"
-                className="absolute top-2 right-2 rounded-md p-1 text-muted-foreground hover:bg-muted"
-                onClick={() => setSearchInput('')}
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground">Type</label>
+        <FilterSearch
+          placeholder="Name, email, PAN, GSTIN, or user ID…"
+          value={searchInput}
+          onChange={setSearchInput}
+          showClear={hasSearch}
+        />
+                <FormField label="Type">
           <Select
             value={type}
             onValueChange={(v) => {
@@ -165,9 +145,8 @@ export function DocumentReviewPage() {
               ))}
             </SelectContent>
           </Select>
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground">Document status</label>
+        </FormField>
+                <FormField label="Document status">
           <Select
             value={status}
             onValueChange={(v) => {
@@ -186,7 +165,7 @@ export function DocumentReviewPage() {
               ))}
             </SelectContent>
           </Select>
-        </div>
+        </FormField>
       </FiltersDrawer>
 
       <Card className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden py-0">
@@ -205,18 +184,14 @@ export function DocumentReviewPage() {
               <TableBody>
                 {listQuery.isLoading && <TableSkeletonRows columns={8} />}
                 {listQuery.isError && (
-                  <TableRow>
-                    <TableCell colSpan={8} className="py-10 text-center text-destructive">
-                      {(listQuery.error as Error).message}
-                    </TableCell>
-                  </TableRow>
+                  <TableMessageRow columns={8} tone="danger">
+{(listQuery.error as Error).message}
+</TableMessageRow>
                 )}
                 {!listQuery.isLoading && !listQuery.isError && rows.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                      No submitted details match this filter.
-                    </TableCell>
-                  </TableRow>
+                  <TableMessageRow columns={8} tone="muted">
+No submitted details match this filter.
+</TableMessageRow>
                 )}
                 {rows.map((row) => (
                   <TableRow key={row.userId}>
@@ -241,29 +216,14 @@ export function DocumentReviewPage() {
               </TableBody>
             </Table>
           </div>
-          <div className="flex shrink-0 items-center justify-between border-t px-4 py-3 text-sm">
-            <div className="text-muted-foreground">
-              Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} · 10 per page
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1 || listQuery.isFetching}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Previous
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= pages || listQuery.isFetching}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
+          <ListPager
+            summary={<>Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} · 10 per page</>}
+            previousLabel="Previous"
+            previousDisabled={page <= 1 || listQuery.isFetching}
+            nextDisabled={page >= pages || listQuery.isFetching}
+            onPrevious={() => setPage((p) => Math.max(1, p - 1))}
+            onNext={() => setPage((p) => p + 1)}
+          />
         </CardContent>
       </Card>
 

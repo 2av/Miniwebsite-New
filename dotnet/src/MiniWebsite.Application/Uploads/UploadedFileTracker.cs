@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using MiniWebsite.Application.Common.Interfaces;
 using MiniWebsite.Domain.Common;
 using MiniWebsite.Domain.Entities;

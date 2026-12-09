@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using Microsoft.EntityFrameworkCore;
 using MiniWebsite.Application.Common.Interfaces;
 
 namespace MiniWebsite.Application.Admin.EmailTemplates;

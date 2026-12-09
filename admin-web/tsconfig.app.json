@@ -21,7 +21,8 @@
     "ignoreDeprecations": "6.0",
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      "@web-shared/*": ["../web-shared/*"]
     }
   },
   "include": ["src"]

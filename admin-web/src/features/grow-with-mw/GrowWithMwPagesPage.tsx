@@ -1,6 +1,12 @@
+import { TableMessageRow } from '@/shared/ui/TableMessageRow'
+import { useDebouncedPageSearch } from '@/shared/lib/useDebouncedPageSearch'
+import { FormField } from '@/shared/ui/FormField'
+import { FilterSearch } from '@/shared/ui/FilterSearch'
+import { listPageCount } from '@/shared/lib/listPage'
+import { ListPager } from '@/shared/ui/ListPager'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookOpen, ExternalLink, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { BookOpen, ExternalLink, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { deleteDocPage, fetchDocPages, fetchGrowWithMwMeta } from '@/features/grow-with-mw/api'
 import type { DocPageListItem } from '@/shared/types/api'
@@ -21,7 +27,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+
 import {
   Select,
   SelectContent,
@@ -51,17 +57,7 @@ export function GrowWithMwPagesPage() {
   const [deleteTarget, setDeleteTarget] = useState<DocPageListItem | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
 
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      const next = searchInput.trim()
-      setSearch((prev) => {
-        if (prev === next) return prev
-        setPage(1)
-        return next
-      })
-    }, 350)
-    return () => window.clearTimeout(t)
-  }, [searchInput])
+  useDebouncedPageSearch(searchInput, setSearch, setPage)
 
   const filters = useMemo(
     () => ({
@@ -87,7 +83,7 @@ export function GrowWithMwPagesPage() {
 
   const data = listQuery.data
   const pages = data?.pages ?? []
-  const pageCount = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : 1
+  const pageCount = listPageCount(data)
   const sections = metaQuery.data?.sections ?? []
   const hasSearch = Boolean(searchInput.trim())
   const activeFilterCount =
@@ -153,29 +149,13 @@ export function GrowWithMwPagesPage() {
         onOpenChange={setFiltersOpen}
         onClear={activeFilterCount > 0 ? clearFilters : undefined}
       >
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground">Search</label>
-          <div className="relative">
-            <Search size={16} className="pointer-events-none absolute top-2.5 left-3 text-muted-foreground" />
-            <Input
-              className="pr-9 pl-9"
-              placeholder="Title, slug, meta…"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-            />
-            {hasSearch && (
-              <button
-                type="button"
-                className="absolute top-2 right-2 rounded-md p-1 text-muted-foreground hover:bg-muted"
-                onClick={() => setSearchInput('')}
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground">Section</label>
+        <FilterSearch
+          placeholder="Title, slug, meta…"
+          value={searchInput}
+          onChange={setSearchInput}
+          showClear={hasSearch}
+        />
+                <FormField label="Section">
           <Select
             value={sectionId}
             onValueChange={(v) => {
@@ -195,9 +175,8 @@ export function GrowWithMwPagesPage() {
               ))}
             </SelectContent>
           </Select>
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground">Status</label>
+        </FormField>
+                <FormField label="Status">
           <Select
             value={status}
             onValueChange={(v) => {
@@ -214,7 +193,7 @@ export function GrowWithMwPagesPage() {
               <SelectItem value="published">Published</SelectItem>
             </SelectContent>
           </Select>
-        </div>
+        </FormField>
       </FiltersDrawer>
 
       <Card className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden py-0">
@@ -233,18 +212,14 @@ export function GrowWithMwPagesPage() {
               <TableBody>
                 {listQuery.isLoading && <TableSkeletonRows columns={6} />}
                 {listQuery.isError && (
-                  <TableRow>
-                    <TableCell colSpan={6} className="py-10 text-center text-destructive">
-                      {(listQuery.error as Error).message}
-                    </TableCell>
-                  </TableRow>
+                  <TableMessageRow columns={6} tone="danger">
+{(listQuery.error as Error).message}
+</TableMessageRow>
                 )}
                 {!listQuery.isLoading && !listQuery.isError && pages.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
-                      No pages match your filters.
-                    </TableCell>
-                  </TableRow>
+                  <TableMessageRow columns={6} tone="muted">
+No pages match your filters.
+</TableMessageRow>
                 )}
                 {pages.map((p) => (
                   <TableRow key={p.id}>
@@ -279,29 +254,14 @@ export function GrowWithMwPagesPage() {
               </TableBody>
             </Table>
           </div>
-          <div className="flex shrink-0 items-center justify-between border-t px-4 py-3 text-sm">
-            <div className="text-muted-foreground">
-              Page {data?.page ?? 1} of {pageCount} · {data?.totalCount ?? 0} · 10 per page
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1 || listQuery.isFetching}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Prev
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= pageCount || listQuery.isFetching}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
+          <ListPager
+            summary={<>Page {data?.page ?? 1} of {pageCount} · {data?.totalCount ?? 0} · 10 per page</>}
+            previousLabel="Prev"
+            previousDisabled={page <= 1 || listQuery.isFetching}
+            nextDisabled={page >= pageCount || listQuery.isFetching}
+            onPrevious={() => setPage((p) => Math.max(1, p - 1))}
+            onNext={() => setPage((p) => p + 1)}
+          />
         </CardContent>
       </Card>
 

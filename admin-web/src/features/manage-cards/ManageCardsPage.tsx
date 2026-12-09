@@ -1,3 +1,7 @@
+import { TableMessageRow } from '@/shared/ui/TableMessageRow'
+import { FormField } from '@/shared/ui/FormField'
+import { listPageCount } from '@/shared/lib/listPage'
+import { ListPager } from '@/shared/ui/ListPager'
 import { useQuery } from '@tanstack/react-query'
 import { Eye, Pencil, RefreshCw, Search, Share2, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -99,7 +103,7 @@ export function ManageCardsPage() {
 
   const data = listQuery.data
   const cards = data?.cards ?? []
-  const pages = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : 1
+  const pages = listPageCount(data)
   const hasSearch = Boolean(searchInput.trim())
   const activeFilterCount = (hasSearch ? 1 : 0) + (paymentDraft !== 'all' ? 1 : 0)
 
@@ -132,8 +136,7 @@ export function ManageCardsPage() {
         onOpenChange={setFiltersOpen}
         onClear={activeFilterCount > 0 ? clearFilters : undefined}
       >
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground">Payment</label>
+                <FormField label="Payment">
           <Select
             value={paymentDraft}
             onValueChange={(value) => {
@@ -152,9 +155,8 @@ export function ManageCardsPage() {
               <SelectItem value="trial">Trial Cards</SelectItem>
             </SelectContent>
           </Select>
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground">Search</label>
+        </FormField>
+                <FormField label="Search">
           <div className="relative">
             <Search size={16} className="pointer-events-none absolute top-2.5 left-3 text-muted-foreground" />
             <Input
@@ -176,7 +178,7 @@ export function ManageCardsPage() {
               </Button>
             )}
           </div>
-        </div>
+        </FormField>
       </FiltersDrawer>
 
       <Card className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden py-0">
@@ -198,18 +200,14 @@ export function ManageCardsPage() {
               <TableBody>
               {listQuery.isLoading && <TableSkeletonRows columns={COLUMNS.length} />}
               {listQuery.isError && (
-                <TableRow>
-                  <TableCell colSpan={COLUMNS.length} className="px-4 py-10 text-center text-destructive">
-                    {(listQuery.error as Error).message}
-                  </TableCell>
-                </TableRow>
+                <TableMessageRow columns={COLUMNS.length} tone="danger" padded>
+{(listQuery.error as Error).message}
+</TableMessageRow>
               )}
               {!listQuery.isLoading && !listQuery.isError && cards.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={COLUMNS.length} className="px-4 py-10 text-center text-muted-foreground">
-                    No DB profiles found
-                  </TableCell>
-                </TableRow>
+                <TableMessageRow columns={COLUMNS.length} tone="muted" padded>
+No DB profiles found
+</TableMessageRow>
               )}
               {cards.map((c) => (
                 <CardRow key={c.id} card={c} />
@@ -218,29 +216,14 @@ export function ManageCardsPage() {
             </Table>
           </div>
 
-          <div className="flex shrink-0 items-center justify-between border-t px-4 py-3 text-sm">
-          <div className="text-muted-foreground">
-            Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} profiles
-          </div>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={(filters.page ?? 1) <= 1 || listQuery.isFetching}
-              onClick={() => setFilters((f) => ({ ...f, page: Math.max(1, f.page - 1) }))}
-            >
-              Prev
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={(filters.page ?? 1) >= pages || listQuery.isFetching}
-              onClick={() => setFilters((f) => ({ ...f, page: f.page + 1 }))}
-            >
-              Next
-            </Button>
-          </div>
-          </div>
+          <ListPager
+            summary={<>Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} profiles</>}
+            previousLabel="Prev"
+            previousDisabled={(filters.page ?? 1) <= 1 || listQuery.isFetching}
+            nextDisabled={(filters.page ?? 1) >= pages || listQuery.isFetching}
+            onPrevious={() => setFilters((f) => ({ ...f, page: Math.max(1, f.page - 1) }))}
+            onNext={() => setFilters((f) => ({ ...f, page: f.page + 1 }))}
+          />
         </CardContent>
       </Card>
 

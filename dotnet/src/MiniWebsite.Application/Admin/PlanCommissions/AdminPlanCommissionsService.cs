@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using MiniWebsite.Application.Admin.ManagePricing;
 using MiniWebsite.Application.Admin.PlanCommissions.Dtos;
 using MiniWebsite.Application.Common.Extensions;

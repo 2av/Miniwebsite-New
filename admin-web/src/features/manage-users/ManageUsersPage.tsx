@@ -1,3 +1,7 @@
+import { TableMessageRow } from '@/shared/ui/TableMessageRow'
+import { FormField } from '@/shared/ui/FormField'
+import { listPageCount } from '@/shared/lib/listPage'
+import { ListPager } from '@/shared/ui/ListPager'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, Power, PowerOff, RefreshCw, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -164,7 +168,7 @@ export function ManageUsersPage() {
 
   const data = listQuery.data
   const users = data?.users ?? []
-  const pages = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : 1
+  const pages = listPageCount(data)
   const hasSearch = Boolean(searchInput.trim())
   const activeFilterCount = hasSearch ? 1 : 0
 
@@ -204,8 +208,7 @@ export function ManageUsersPage() {
         onOpenChange={setFiltersOpen}
         onClear={activeFilterCount > 0 ? clearFilters : undefined}
       >
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground">Search</label>
+                <FormField label="Search">
           <div className="relative">
             <Search size={16} className="pointer-events-none absolute top-2.5 left-3 text-muted-foreground" />
             <Input
@@ -226,7 +229,7 @@ export function ManageUsersPage() {
               </button>
             )}
           </div>
-        </div>
+        </FormField>
       </FiltersDrawer>
 
       <Card className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden py-0">
@@ -245,19 +248,15 @@ export function ManageUsersPage() {
               <TableBody>
               {listQuery.isLoading && <TableSkeletonRows columns={COLUMNS.length} />}
               {listQuery.isError && (
-                <TableRow>
-                  <TableCell colSpan={COLUMNS.length} className="px-4 py-10 text-center text-destructive">
-                    {(listQuery.error as Error).message}
+                <TableMessageRow columns={COLUMNS.length} tone="danger" padded>
+{(listQuery.error as Error).message}
                     <div className="mt-1 text-xs text-muted-foreground">The API did not respond. Upload the site from the single publish folder so the admin app and the API stay on the same address.</div>
-                  </TableCell>
-                </TableRow>
+</TableMessageRow>
               )}
               {!listQuery.isLoading && !listQuery.isError && users.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={COLUMNS.length} className="px-4 py-10 text-center text-muted-foreground">
-                    No users found
-                  </TableCell>
-                </TableRow>
+                <TableMessageRow columns={COLUMNS.length} tone="muted" padded>
+No users found
+</TableMessageRow>
               )}
               {users.map((u) => (
                 <UserRow
@@ -274,29 +273,14 @@ export function ManageUsersPage() {
             </Table>
           </div>
 
-          <div className="flex shrink-0 items-center justify-between border-t px-4 py-3 text-sm">
-            <div className="text-muted-foreground">
-              Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} users
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={(filters.page ?? 1) <= 1 || listQuery.isFetching}
-                onClick={() => setFilters((f) => ({ ...f, page: Math.max(1, (f.page ?? 1) - 1) }))}
-              >
-                Prev
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={(filters.page ?? 1) >= pages || listQuery.isFetching}
-                onClick={() => setFilters((f) => ({ ...f, page: (f.page ?? 1) + 1 }))}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
+          <ListPager
+            summary={<>Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} users</>}
+            previousLabel="Prev"
+            previousDisabled={(filters.page ?? 1) <= 1 || listQuery.isFetching}
+            nextDisabled={(filters.page ?? 1) >= pages || listQuery.isFetching}
+            onPrevious={() => setFilters((f) => ({ ...f, page: Math.max(1, (f.page ?? 1) - 1) }))}
+            onNext={() => setFilters((f) => ({ ...f, page: (f.page ?? 1) + 1 }))}
+          />
         </CardContent>
       </Card>
 

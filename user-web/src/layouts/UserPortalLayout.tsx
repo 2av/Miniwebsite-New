@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { apiGet, apiUploadForm } from '@/shared/api/client'
 import { clearAuthSession, getAuthSession, LOGIN_PATH, isSessionValid, redirectToLogin, setAuthSession } from '@/shared/auth/session'
@@ -67,7 +67,11 @@ function PortalPageGate({
   const allowed = canAccessPortalPath(prefix, pathname, gate)
   if (!ready && !allowed) return null
   if (!allowed) return <Navigate to="/dashboard" replace />
-  return <Outlet />
+  return (
+    <Suspense fallback={null}>
+      <Outlet />
+    </Suspense>
+  )
 }
 
 export function UserPortalLayout() {
@@ -255,7 +259,11 @@ export function UserPortalLayout() {
     if (!canAccessPortalPath(rolePrefix || session.rolePrefix, location.pathname, gate)) {
       return <Navigate to="/dashboard" replace />
     }
-    return <Outlet />
+    return (
+      <Suspense fallback={null}>
+        <Outlet />
+      </Suspense>
+    )
   }
 
   const displayName = session.name || session.email.split('@')[0] || 'User'

@@ -1,6 +1,11 @@
+import { TableMessageRow } from '@/shared/ui/TableMessageRow'
+import { useDebouncedPageSearch } from '@/shared/lib/useDebouncedPageSearch'
+import { FilterSearch } from '@/shared/ui/FilterSearch'
+import { listPageCount } from '@/shared/lib/listPage'
+import { ListPager } from '@/shared/ui/ListPager'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Dices, Pencil, PenLine, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Dices, Pencil, PenLine, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
 import {
   createCoupon,
   deleteCoupon,
@@ -140,17 +145,7 @@ export function CouponsPage() {
   const [confirmBusy, setConfirmBusy] = useState(false)
   const codeInputRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      const next = searchInput.trim()
-      setSearch((prev) => {
-        if (prev === next) return prev
-        setPage(1)
-        return next
-      })
-    }, 350)
-    return () => window.clearTimeout(t)
-  }, [searchInput])
+  useDebouncedPageSearch(searchInput, setSearch, setPage)
 
   const filters = useMemo(
     () => ({
@@ -177,7 +172,7 @@ export function CouponsPage() {
 
   const data = listQuery.data
   const coupons = data?.coupons ?? []
-  const pages = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : 1
+  const pages = listPageCount(data)
   const hasSearch = Boolean(searchInput.trim())
   const activeFilterCount =
     (hasSearch ? 1 : 0) + (roleFilter !== 'all' ? 1 : 0) + (status !== 'all' ? 1 : 0)
@@ -328,29 +323,13 @@ export function CouponsPage() {
         onOpenChange={setFiltersOpen}
         onClear={activeFilterCount > 0 ? clearFilters : undefined}
       >
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground">Search</label>
-          <div className="relative">
-            <Search size={16} className="pointer-events-none absolute top-2.5 left-3 text-muted-foreground" />
-            <Input
-              className="pr-9 pl-9"
-              placeholder="Coupon name / code / plan type…"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-            />
-            {hasSearch && (
-              <button
-                type="button"
-                className="absolute top-2 right-2 rounded-md p-1 text-muted-foreground hover:bg-muted"
-                onClick={() => setSearchInput('')}
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground">Plan type</label>
+        <FilterSearch
+          placeholder="Coupon name / code / plan type…"
+          value={searchInput}
+          onChange={setSearchInput}
+          showClear={hasSearch}
+        />
+                <FormField label="Plan type">
           <Select
             value={roleFilter}
             onValueChange={(v) => {
@@ -370,9 +349,8 @@ export function CouponsPage() {
               ))}
             </SelectContent>
           </Select>
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground">Status</label>
+        </FormField>
+                <FormField label="Status">
           <Select
             value={status}
             onValueChange={(v) => {
@@ -392,7 +370,7 @@ export function CouponsPage() {
               ))}
             </SelectContent>
           </Select>
-        </div>
+        </FormField>
       </FiltersDrawer>
 
       <Card className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden py-0">
@@ -411,18 +389,14 @@ export function CouponsPage() {
               <TableBody>
                 {listQuery.isLoading && <TableSkeletonRows columns={COLUMNS.length} />}
                 {listQuery.isError && (
-                  <TableRow>
-                    <TableCell colSpan={COLUMNS.length} className="py-10 text-center text-destructive">
-                      {(listQuery.error as Error).message}
-                    </TableCell>
-                  </TableRow>
+                  <TableMessageRow columns={COLUMNS.length} tone="danger">
+{(listQuery.error as Error).message}
+</TableMessageRow>
                 )}
                 {!listQuery.isLoading && !listQuery.isError && coupons.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={COLUMNS.length} className="py-10 text-center text-muted-foreground">
-                      No coupons found
-                    </TableCell>
-                  </TableRow>
+                  <TableMessageRow columns={COLUMNS.length} tone="muted">
+No coupons found
+</TableMessageRow>
                 )}
                 {coupons.map((c) => (
                   <TableRow key={c.id}>
@@ -468,29 +442,14 @@ export function CouponsPage() {
             </Table>
           </div>
 
-          <div className="flex shrink-0 items-center justify-between border-t px-4 py-3 text-sm">
-            <div className="text-muted-foreground">
-              Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} · 10 per page
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1 || listQuery.isFetching}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Prev
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= pages || listQuery.isFetching}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
+          <ListPager
+            summary={<>Page {data?.page ?? 1} of {pages} · {data?.totalCount ?? 0} · 10 per page</>}
+            previousLabel="Prev"
+            previousDisabled={page <= 1 || listQuery.isFetching}
+            nextDisabled={page >= pages || listQuery.isFetching}
+            onPrevious={() => setPage((p) => Math.max(1, p - 1))}
+            onNext={() => setPage((p) => p + 1)}
+          />
         </CardContent>
       </Card>
 
