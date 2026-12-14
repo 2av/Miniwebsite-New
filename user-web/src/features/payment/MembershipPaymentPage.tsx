@@ -3,11 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { apiGet, apiSend, ApiError } from '@/shared/api/client'
 import { getAuthSession, LOGIN_PATH } from '@/shared/auth/session'
 import {
-  AgreeRow,
   BillingFields,
   BillingHeader,
   BillingShell,
-  PolicyLink,
   ProceedButton,
   PromoRow,
   QuoteBox,
@@ -15,6 +13,7 @@ import {
   quoteFromOffered,
   wholeInr,
 } from '@/features/payment/BillingCheckout'
+import { CheckoutAgreement } from '@/features/payment/CheckoutAgreement'
 
 type Plan = {
   id: number
@@ -326,19 +325,7 @@ export function MembershipPaymentPage() {
             disabled={busy}
             note={promoNote}
           />
-          {franchise ? (
-            <AgreeRow checked={agreed} onChange={setAgreed}>
-              I have read and agree to the <PolicyLink to="/terms-conditions">Terms & Conditions</PolicyLink>,{' '}
-              <PolicyLink to="/franchise-agreement">Franchise Agreement & Refund Policy</PolicyLink>,{' '}
-              <PolicyLink to="/mw-franchisee-operation-policy">Franchise Operational Policy</PolicyLink> and{' '}
-              <PolicyLink to="/privacy-policy">Privacy Policy</PolicyLink>.
-            </AgreeRow>
-          ) : (
-            <AgreeRow checked={agreed} onChange={setAgreed}>
-              I have read and agree to the <PolicyLink to="/terms-conditions">MW Terms, Conditions & Refund Policy</PolicyLink> and{' '}
-              <PolicyLink to="/privacy-policy">MW Privacy Policy</PolicyLink>.
-            </AgreeRow>
-          )}
+          <CheckoutAgreement prefix={rolePrefix} checked={agreed} onChange={setAgreed} />
           {error ? <p className="text-sm text-[#B91C1C]">{error}</p> : null}
           <ProceedButton busy={busy} disabled={busy || !agreed} onClick={() => void proceed()} />
           <TrustRow />

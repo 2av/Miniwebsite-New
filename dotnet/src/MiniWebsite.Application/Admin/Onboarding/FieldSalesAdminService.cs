@@ -126,7 +126,7 @@ public class FieldSalesAdminService : IFieldSalesAdminService
             d.Id,
             d.Details,
             d.Amount,
-            d.DealDate.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture))).ToList();
+            d.DealDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture))).ToList();
         return new FieldSalesSummaryDto(monthly, deals.Count, rows);
     }
 

@@ -9,7 +9,7 @@ public class PortalMenuTests
     public void ShareBizzUser_matches_assigned_menu()
     {
         Assert.Equal(
-            [PortalMenu.Dashboard, PortalMenu.Referral, PortalMenu.Customers, PortalMenu.Verification, PortalMenu.TaxInvoice, PortalMenu.Marketing],
+            [PortalMenu.Dashboard, PortalMenu.Verification, PortalMenu.Referral, PortalMenu.Customers, PortalMenu.TaxInvoice, PortalMenu.Marketing],
             PortalMenu.FeaturesFor(RolePrefixes.ShareBizzUser));
     }
 

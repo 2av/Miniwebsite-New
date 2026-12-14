@@ -4,11 +4,9 @@ import { apiGet, apiSend, ApiError } from '@/shared/api/client'
 import { getAuthSession, LOGIN_PATH } from '@/shared/auth/session'
 import { clearPendingProfile, readPendingProfile, setCardInProcess, stepPath } from '@/features/website/cardContext'
 import {
-  AgreeRow,
   BillingFields,
   BillingHeader,
   BillingShell,
-  PolicyLink,
   ProceedButton,
   PromoRow,
   QuoteBox,
@@ -16,6 +14,7 @@ import {
   quoteFromOffered,
   wholeInr,
 } from '@/features/payment/BillingCheckout'
+import { CheckoutAgreement } from '@/features/payment/CheckoutAgreement'
 
 type Billing = {
   name: string
@@ -47,6 +46,7 @@ type PageData = {
   cardId: number
   companyName?: string | null
   alreadyPaid: boolean
+  complimentaryFirst: boolean
   sellerState: string
   billing: Billing
   plans: Plan[]
@@ -91,6 +91,7 @@ function normalizePage(raw: unknown): PageData {
     cardId: num(pick(o, 'cardId', 'CardId')),
     companyName: pick(o, 'companyName', 'CompanyName') as string | null,
     alreadyPaid: Boolean(pick(o, 'alreadyPaid', 'AlreadyPaid')),
+    complimentaryFirst: Boolean(pick(o, 'complimentaryFirst', 'ComplimentaryFirst')),
     sellerState: String(pick(o, 'sellerState', 'SellerState') ?? 'Haryana'),
     billing: {
       name: String(pick(billing, 'name', 'Name') ?? ''),
@@ -359,6 +360,40 @@ export function DbProfilePaymentPage() {
         <p className="px-6 py-10 text-center text-[#B91C1C]">{error}</p>
       ) : null}
 
+      {!loading && page?.complimentaryFirst && !page.alreadyPaid ? (
+        <div className="px-6 py-10 text-center">
+          <p className="text-[#166534]">
+            Your first DB Profile is complimentary
+            {(session.rolePrefix || '').toUpperCase() === 'FRP' ? ' for lifetime' : ' for one year'}. No payment is required.
+          </p>
+          {error ? <p className="mt-3 text-sm text-[#B91C1C]">{error}</p> : null}
+          <button
+            type="button"
+            className="mt-4 rounded-lg bg-[#0B1F6E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            disabled={busy}
+            onClick={() => {
+              if (!session.email) return
+              setBusy(true)
+              setError(null)
+              void apiSend<{ cardId?: number; CardId?: number }>('post', '/api/v1/payments/db-profile/complimentary', {
+                email: session.email,
+                cardId,
+                compName: pending?.compName,
+                displayName: pending?.displayName,
+              })
+                .then((res) => {
+                  const payload = (res.data ?? {}) as { cardId?: number; CardId?: number }
+                  finishPaid(num(payload.cardId ?? payload.CardId) || cardId)
+                })
+                .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Unable to create the complimentary DB Profile.'))
+                .finally(() => setBusy(false))
+            }}
+          >
+            {busy ? 'Creating…' : 'Continue without payment'}
+          </button>
+        </div>
+      ) : null}
+
       {!loading && page?.alreadyPaid ? (
         <div className="px-6 py-10 text-center">
           <p className="text-[#166534]">This DB Profile is already paid.</p>
@@ -378,7 +413,7 @@ export function DbProfilePaymentPage() {
         </div>
       ) : null}
 
-      {!loading && page && !page.alreadyPaid && !paid ? (
+      {!loading && page && !page.alreadyPaid && !page.complimentaryFirst && !paid ? (
         <div className="space-y-4 px-4 py-5 sm:px-5">
           <BillingFields
             values={{ gstNumber, name, email, phone, address, state, city, pincode }}
@@ -502,10 +537,7 @@ export function DbProfilePaymentPage() {
             note={promoNote}
           />
 
-          <AgreeRow checked={agreed} onChange={setAgreed}>
-            I have read and agree to the <PolicyLink to="/terms-conditions">MW Terms, Conditions & Refund Policy</PolicyLink> and{' '}
-            <PolicyLink to="/privacy-policy">MW Privacy Policy</PolicyLink>.
-          </AgreeRow>
+          <CheckoutAgreement prefix={session?.rolePrefix} checked={agreed} onChange={setAgreed} />
 
           {error ? <p className="text-sm text-[#B91C1C]">{error}</p> : null}
 

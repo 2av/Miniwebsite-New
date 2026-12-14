@@ -118,7 +118,7 @@ public partial class PayoutAcceptanceService
         var partner = await PartnerAsync(invoice, ct);
         if (partner != null)
         {
-            Notify(partner, "Commission document ready", "Your referral commission document is ready. Review and approve it under Self Invoice.");
+            Notify(partner, "Commission document ready", "Your referral commission document is ready. Review and approve it under Billing & Invoices.");
             var document = ReferralCommissionInvoiceFactory.Read(invoice.CommissionSnapshot);
             if (document != null)
                 await NotifyStatementAsync(partner, invoice, document, ct);
@@ -224,7 +224,7 @@ public partial class PayoutAcceptanceService
             "New referral sales in this date range were added to this invoice.", AppClock.Now);
         if (invoice.PayoutStatus == PayoutWorkflowStatus.AwaitingPartnerApproval)
         {
-            Notify(referrer, "Commission document updated", "New referral sales were added to your invoice for this date range. Review it under Self Invoice.");
+            Notify(referrer, "Commission document updated", "New referral sales were added to your invoice for this date range. Review it under Billing & Invoices.");
             await NotifyStatementAsync(referrer, invoice, document, ct);
         }
 
@@ -249,7 +249,7 @@ public partial class PayoutAcceptanceService
             var partner = await PartnerAsync(invoice, ct);
             if (partner != null)
             {
-                Notify(partner, "Commission document ready", "Your referral commission document is ready. Review and approve it under Self Invoice.");
+                Notify(partner, "Commission document ready", "Your referral commission document is ready. Review and approve it under Billing & Invoices.");
                 var document = ReferralCommissionInvoiceFactory.Read(invoice.CommissionSnapshot);
                 if (document != null)
                     await NotifyStatementAsync(partner, invoice, document, ct);
@@ -313,7 +313,7 @@ public partial class PayoutAcceptanceService
         var partner = await PartnerAsync(invoice, ct);
         if (partner != null)
         {
-            Notify(partner, "Payout moved to the next cycle", $"{number} was approved for the bill cycle {next.BillCycleDate}. Review the same invoice under Self Invoice.");
+            Notify(partner, "Payout moved to the next cycle", $"{number} was approved for the bill cycle {next.BillCycleDate}. Review the same invoice under Billing & Invoices.");
             if (document != null)
                 await NotifyStatementAsync(partner, invoice, document, ct);
         }

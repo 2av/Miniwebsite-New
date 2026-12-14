@@ -142,7 +142,10 @@ internal abstract class AppQueryRoot
     public abstract Expression InnerExpression { get; }
 }
 
-internal class AppQueryable<T> : AppQueryRoot, IQueryable<T>
+/// <summary>
+/// <see cref="IOrderedQueryable{T}"/> is required because <c>OrderBy</c> and <c>ThenBy</c> cast the provider result to it.
+/// </summary>
+internal class AppQueryable<T> : AppQueryRoot, IOrderedQueryable<T>
 {
     public AppQueryable(IQueryable<T> inner, AppQueryProvider provider)
     {

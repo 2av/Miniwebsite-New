@@ -199,7 +199,7 @@ public class AdminEmailTemplatesService : IAdminEmailTemplatesService
 
         var vars = request.SampleVariables ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var subject = EmailTemplateRenderer.Apply(request.Subject, vars);
-        var body = EmailTemplateRenderer.Apply(request.BodyHtml, vars);
+        var body = EmailTemplateRenderer.StyleLinks(EmailTemplateRenderer.Apply(request.BodyHtml, vars));
         return Task.FromResult(ApiResult<PreviewEmailTemplateDto>.Ok(new PreviewEmailTemplateDto(subject, body)));
     }
 

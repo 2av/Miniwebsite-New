@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { apiGet, apiSend, ApiError } from '@/shared/api/client'
 import { useAuthSession } from '@/shared/auth/useAuthSession'
 import { PortalPageHeader } from '@/components/layout/PortalPageHeader'
+import { lookupIndianPin, type PinPlace } from '@/features/portal/pinLookup'
 
 type VerificationData = {
   status: string
@@ -79,47 +80,6 @@ const EMPTY_FORM: FormState = {
   gstNumber: '',
 }
 
-const INDIAN_STATES = [
-  'Andhra Pradesh',
-  'Arunachal Pradesh',
-  'Assam',
-  'Bihar',
-  'Chhattisgarh',
-  'Goa',
-  'Gujarat',
-  'Haryana',
-  'Himachal Pradesh',
-  'Jharkhand',
-  'Karnataka',
-  'Kerala',
-  'Madhya Pradesh',
-  'Maharashtra',
-  'Manipur',
-  'Meghalaya',
-  'Mizoram',
-  'Nagaland',
-  'Odisha',
-  'Punjab',
-  'Rajasthan',
-  'Sikkim',
-  'Tamil Nadu',
-  'Telangana',
-  'Tripura',
-  'Uttar Pradesh',
-  'Uttarakhand',
-  'West Bengal',
-  'Andaman and Nicobar Islands',
-  'Chandigarh',
-  'Dadra and Nagar Haveli and Daman and Diu',
-  'Delhi',
-  'Jammu and Kashmir',
-  'Ladakh',
-  'Lakshadweep',
-  'Puducherry',
-]
-
-const COUNTRIES = ['India', 'Nepal', 'Bangladesh', 'Sri Lanka', 'United Arab Emirates', 'Singapore', 'United Kingdom', 'United States']
-
 const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/
 const IFSC_PATTERN = /^[A-Z]{4}0[A-Z0-9]{6}$/
 const PIN_PATTERN = /^[1-9][0-9]{5}$/
@@ -187,8 +147,8 @@ function formFrom(page: VerificationData): FormState {
     panFullName: page.panFullName || '',
     addressLine: page.addressLine || '',
     area: page.area || '',
-    district: page.district || '',
-    city: page.city || '',
+    district: page.district || page.city || '',
+    city: page.city || page.district || '',
     state: page.state || '',
     country: page.country || 'India',
     pincode: page.pincode || '',
@@ -212,18 +172,40 @@ function statusView(status: string) {
   return { label: 'Not Submitted', tone: 'neutral' as const }
 }
 
-function validate(form: FormState, accepted: boolean) {
+function applyPinPlaces(form: FormState, found: PinPlace[]): FormState {
+  const cities = [...new Set(found.map((place) => place.city))]
+  const city = cities.includes(form.city) ? form.city : cities[0] || ''
+  const inCity = found.filter((place) => place.city === city)
+  const areaNames = [...new Set(inCity.map((place) => place.area))]
+  const area = areaNames.includes(form.area) ? form.area : areaNames.length === 1 ? areaNames[0] : ''
+  return {
+    ...form,
+    country: 'India',
+    state: inCity[0]?.state || found[0]?.state || '',
+    city,
+    district: inCity[0]?.district || city,
+    area,
+  }
+}
+
+function validate(form: FormState, accepted: boolean, pinStatus: string, locked: boolean) {
   const errors: Partial<Record<keyof FormState | 'accepted', string>> = {}
   const pan = form.panNumber.trim().toUpperCase()
   if (!PAN_PATTERN.test(pan)) errors.panNumber = 'Enter a valid 10-character PAN (e.g. ABCDE1234F).'
   if (form.panFullName.trim().length < 2) errors.panFullName = 'Enter your full name as per PAN.'
   if (!form.addressLine.trim()) errors.addressLine = 'Address is required.'
-  if (!form.area.trim()) errors.area = 'Area / Locality is required.'
+  if (!form.area.trim()) errors.area = 'Select an area / locality.'
   if (!form.district.trim()) errors.district = 'District is required.'
-  if (!form.city.trim()) errors.city = 'City is required.'
-  if (!form.state.trim()) errors.state = 'Select a state.'
-  if (!form.country.trim()) errors.country = 'Select a country.'
+  if (!form.state.trim()) errors.state = 'State is filled from the PIN code.'
+  if (!form.country.trim()) errors.country = 'Country is required.'
   if (!PIN_PATTERN.test(form.pincode.trim())) errors.pincode = 'Enter a valid 6-digit PIN code.'
+  else if (!locked && pinStatus !== 'ready') {
+    errors.pincode = pinStatus === 'missing'
+      ? 'No locality found for this PIN code.'
+      : pinStatus === 'error'
+        ? 'Unable to look up this PIN code. Try again.'
+        : 'Looking up this PIN code…'
+  }
   if (form.accountHolder.trim().length < 2) errors.accountHolder = 'Account holder name is required.'
   if (!/^\d{9,18}$/.test(form.accountNumber.trim()) && !form.accountNumber.includes('X'))
     errors.accountNumber = 'Account number should be 9 to 18 digits.'
@@ -335,8 +317,6 @@ function downloadPdf(filename: string, title: string, body: string) {
   URL.revokeObjectURL(url)
 }
 
-const SUCCESS_MESSAGE =
-  'Your verification details have been submitted successfully! Our team will review the submitted information and update your verification status accordingly.'
 const FAILURE_MESSAGE =
   'Something went wrong while submitting your verification details. Please check your information and try again.'
 
@@ -355,7 +335,6 @@ export function VerificationPage() {
   const [accepted, setAccepted] = useState(false)
   const [errors, setErrors] = useState<Partial<Record<keyof FormState | 'accepted', string>>>({})
   const [error, setError] = useState<string | null>(null)
-  const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState<Record<string, boolean>>({
     pan: true,
@@ -369,6 +348,8 @@ export function VerificationPage() {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [agreementBusy, setAgreementBusy] = useState<'view' | 'download' | null>(null)
   const [errorTick, setErrorTick] = useState(0)
+  const [places, setPlaces] = useState<PinPlace[]>([])
+  const [pinStatus, setPinStatus] = useState<'idle' | 'loading' | 'ready' | 'missing' | 'error'>('idle')
 
   function showError(message: string) {
     setError(message)
@@ -392,6 +373,40 @@ export function VerificationPage() {
     if (!verificationQuery.error) return
     showError(verificationQuery.error instanceof Error ? verificationQuery.error.message : 'Failed to load')
   }, [verificationQuery.error])
+
+  const locked = Boolean(data?.isLocked)
+
+  useEffect(() => {
+    if (locked) return
+    const pin = form.pincode.trim()
+    if (!PIN_PATTERN.test(pin)) {
+      setPlaces([])
+      setPinStatus('idle')
+      return
+    }
+    let cancelled = false
+    setPinStatus('loading')
+    lookupIndianPin(pin)
+      .then((found) => {
+        if (cancelled) return
+        setPlaces(found)
+        if (!found.length) {
+          setPinStatus('missing')
+          setForm((current) => ({ ...current, country: 'India', state: '', city: '', district: '', area: '' }))
+          return
+        }
+        setPinStatus('ready')
+        setForm((current) => applyPinPlaces(current, found))
+      })
+      .catch(() => {
+        if (cancelled) return
+        setPlaces([])
+        setPinStatus('error')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [form.pincode, locked])
 
   function setField<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }))
@@ -446,7 +461,7 @@ export function VerificationPage() {
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault()
     if (!session?.email || !data || data.isLocked) return
-    const problems = validate(form, accepted)
+    const problems = validate(form, accepted, pinStatus, locked)
     setErrors(problems)
     if (Object.keys(problems).length > 0) {
       showError('Please complete the required fields before submitting.')
@@ -454,19 +469,18 @@ export function VerificationPage() {
       return
     }
     setBusy(true)
-    setMsg(null)
     setError(null)
     try {
-      const res = await apiSend<unknown>('post', '/api/v1/portal/verification', {
+      await apiSend<unknown>('post', '/api/v1/portal/verification', {
         email: session.email,
         panNumber: form.panNumber.trim().toUpperCase(),
         panFullName: form.panFullName.trim(),
         addressLine: form.addressLine.trim(),
         area: form.area.trim(),
         district: form.district.trim(),
-        city: form.city.trim(),
+        city: form.district.trim(),
         state: form.state.trim(),
-        country: form.country.trim() || 'India',
+        country: 'India',
         pincode: form.pincode.trim(),
         accountHolder: form.accountHolder.trim(),
         accountNumber: form.accountNumber.trim(),
@@ -478,7 +492,6 @@ export function VerificationPage() {
         electronicAcceptance: true,
         agreementVersion: data.agreementVersion,
       })
-      setMsg(res.message || SUCCESS_MESSAGE)
       await queryClient.invalidateQueries({ queryKey: ['portal-verification', session.email] })
       const page = queryClient.getQueryData<VerificationData>(['portal-verification', session.email])
       if (page) {
@@ -493,10 +506,34 @@ export function VerificationPage() {
     }
   }
 
-  const locked = Boolean(data?.isLocked)
   const status = data ? statusView(data.status) : null
-  const states = form.state && !INDIAN_STATES.includes(form.state) ? [form.state, ...INDIAN_STATES] : INDIAN_STATES
-  const countries = form.country && !COUNTRIES.includes(form.country) ? [form.country, ...COUNTRIES] : COUNTRIES
+  const districts = useMemo(() => {
+    const list = [...new Set(places.map((place) => place.district))]
+    return list.length ? list : form.district ? [form.district] : []
+  }, [places, form.district])
+  const areas = useMemo(() => {
+    const list = [...new Set(places.filter((place) => place.district === form.district).map((place) => place.area))]
+    return list.length ? list : form.area ? [form.area] : []
+  }, [places, form.district, form.area])
+
+  function onDistrictChange(district: string) {
+    const inDistrict = places.filter((place) => place.district === district)
+    const areaNames = [...new Set(inDistrict.map((place) => place.area))]
+    setForm((current) => ({
+      ...current,
+      city: district,
+      district,
+      state: inDistrict[0]?.state || current.state,
+      area: areaNames.length === 1 ? areaNames[0] : '',
+    }))
+    setErrors((current) => {
+      const next = { ...current }
+      delete next.city
+      delete next.district
+      delete next.area
+      return next
+    })
+  }
 
   return (
     <>
@@ -507,7 +544,6 @@ export function VerificationPage() {
 
       {!data && !error ? <p className="mw-helper-text">Loading…</p> : null}
       {error ? <div className="dv-status dv-status-danger" role="alert">{error}</div> : null}
-      {msg ? <div className="dv-status dv-status-ok" role="status">{msg}</div> : null}
 
       {data ? (
         <form className="dv-page" onSubmit={onSubmit}>
@@ -603,8 +639,8 @@ export function VerificationPage() {
             open={open.address}
             onToggle={() => setOpen((current) => ({ ...current, address: !current.address }))}
           >
-            <div className="dv-grid">
-              <Field label="Address" required error={errors.addressLine}>
+            <div className="dv-grid dv-address">
+              <Field label="Address" required error={errors.addressLine} className="dv-span-3">
                 <input
                   value={form.addressLine}
                   placeholder="Enter house number, building, street, etc."
@@ -612,54 +648,65 @@ export function VerificationPage() {
                   onChange={(event) => setField('addressLine', event.target.value)}
                 />
               </Field>
-              <Field label="Area / Locality" required error={errors.area}>
-                <input
-                  value={form.area}
-                  placeholder="Enter area or locality"
-                  disabled={locked}
-                  onChange={(event) => setField('area', event.target.value)}
-                />
-              </Field>
-              <Field label="District" required error={errors.district}>
-                <input
-                  value={form.district}
-                  placeholder="Enter district"
-                  disabled={locked}
-                  onChange={(event) => setField('district', event.target.value)}
-                />
-              </Field>
-              <Field label="City" required error={errors.city}>
-                <input
-                  value={form.city}
-                  placeholder="Enter city"
-                  disabled={locked}
-                  onChange={(event) => setField('city', event.target.value)}
-                />
-              </Field>
-              <Field label="State" required error={errors.state}>
-                <select value={form.state} disabled={locked} onChange={(event) => setField('state', event.target.value)}>
-                  <option value="">Select state</option>
-                  {states.map((state) => (
-                    <option key={state} value={state}>{state}</option>
-                  ))}
-                </select>
-              </Field>
               <Field label="Country" required error={errors.country}>
-                <select value={form.country} disabled={locked} onChange={(event) => setField('country', event.target.value)}>
-                  {countries.map((country) => (
-                    <option key={country} value={country}>{country}</option>
-                  ))}
+                <select value="India" disabled>
+                  <option value="India">India</option>
                 </select>
               </Field>
-              <Field label="Pincode" required error={errors.pincode}>
+              <Field
+                label="PIN Code"
+                required
+                error={errors.pincode}
+                hint={pinStatus === 'loading' ? 'Finding state, district and localities…' : undefined}
+              >
                 <input
                   inputMode="numeric"
                   maxLength={6}
                   value={form.pincode}
-                  placeholder="Enter 6-digit pincode"
+                  placeholder="Enter 6-digit PIN code"
                   disabled={locked}
-                  onChange={(event) => setField('pincode', event.target.value.replace(/\D/g, '').slice(0, 6))}
+                  onChange={(event) => {
+                    const pin = event.target.value.replace(/\D/g, '').slice(0, 6)
+                    setForm((current) => ({ ...current, pincode: pin, state: '', city: '', district: '', area: '', country: 'India' }))
+                    setPlaces([])
+                    setErrors((current) => {
+                      const next = { ...current }
+                      delete next.pincode
+                      delete next.state
+                      delete next.city
+                      delete next.district
+                      delete next.area
+                      return next
+                    })
+                  }}
                 />
+              </Field>
+              <Field label="State" required error={errors.state}>
+                <input value={form.state} placeholder="Auto-filled from PIN" readOnly disabled />
+              </Field>
+              <Field label="District" required error={errors.district}>
+                {districts.length > 1 ? (
+                  <select value={form.district} disabled={locked} onChange={(event) => onDistrictChange(event.target.value)}>
+                    <option value="">Select district</option>
+                    {districts.map((district) => (
+                      <option key={district} value={district}>{district}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input value={form.district} placeholder="Auto-filled from PIN" readOnly disabled />
+                )}
+              </Field>
+              <Field label="Area/Locality" required error={errors.area}>
+                <select
+                  value={form.area}
+                  disabled={locked || pinStatus !== 'ready'}
+                  onChange={(event) => setField('area', event.target.value)}
+                >
+                  <option value="">{areas.length ? 'Select area / locality' : 'Available after PIN lookup'}</option>
+                  {areas.map((area) => (
+                    <option key={area} value={area}>{area}</option>
+                  ))}
+                </select>
               </Field>
             </div>
           </Section>
@@ -913,20 +960,24 @@ function Field({
   label,
   required,
   error,
+  hint,
+  className,
   children,
 }: {
   label: string
   required?: boolean
   error?: string
+  hint?: string
+  className?: string
   children: React.ReactNode
 }) {
   return (
-    <div className="dv-field">
+    <div className={className ? `dv-field ${className}` : 'dv-field'}>
       <label>
         {label} {required ? <span className="req">*</span> : null}
       </label>
       {children}
-      {error ? <p className="dv-field-error">{error}</p> : null}
+      {error ? <p className="dv-field-error">{error}</p> : hint ? <p className="dv-field-hint">{hint}</p> : null}
     </div>
   )
 }

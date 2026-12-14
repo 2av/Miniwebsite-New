@@ -73,7 +73,7 @@ public sealed class LibraryEmailSender : ILibraryEmailSender
             if (definition == null) return;
             rendered = (
                 EmailTemplateRenderer.Apply(definition.Subject, merged),
-                EmailTemplateRenderer.Apply(definition.BodyHtml, merged));
+                EmailTemplateRenderer.StyleLinks(EmailTemplateRenderer.Apply(definition.BodyHtml, merged)));
         }
 
         var route = EmailLibraryCatalog.Route(templateKey);

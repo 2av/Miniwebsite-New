@@ -20,8 +20,13 @@ public class PublicSiteService : IPublicSiteService
     {
         "terms_conditions",
         "privacy_policy",
+        "refund_cancellation_renewal_policy",
         "franchisee_agreement",
         "franchisee_distributer",
+        "sales_channel_sbu",
+        "sales_channel_smp",
+        "sales_channel_psp",
+        "sales_channel_dmp",
         "mw_full_franchise_agreement",
         "mw_franchisee_operation_policy",
     };
@@ -190,9 +195,14 @@ public class PublicSiteService : IPublicSiteService
     private static string TitleFor(string type) => type switch
     {
         "privacy_policy" => "Privacy Policy",
+        "refund_cancellation_renewal_policy" => "Refund, Cancellation & Renewal Policy",
         "terms_conditions" => "Terms & Conditions",
-        "franchisee_agreement" => "Franchise Agreement",
-        "franchisee_distributer" => "Distributor Agreement",
+        "franchisee_agreement" => "FRP Agreement",
+        "franchisee_distributer" => "FSP Agreement",
+        "sales_channel_sbu" => "SBU Agreement",
+        "sales_channel_smp" => "SMP Agreement",
+        "sales_channel_psp" => "PSP Agreement",
+        "sales_channel_dmp" => "DMP Agreement",
         "mw_full_franchise_agreement" => "Full Franchise Agreement",
         "mw_franchisee_operation_policy" => "Franchise Operation Policy",
         _ => "Content"

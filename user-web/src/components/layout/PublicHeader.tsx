@@ -114,7 +114,7 @@ export function PublicHeader() {
                 </NavLink>
               </li>
               <li className="lg:ml-2">
-                <NavLink to="/registration" className="sb-btn-primary text-[15px]" onClick={() => setOpen(false)}>
+                <NavLink to="/registration/customer" className="sb-btn-primary text-[15px]" onClick={() => setOpen(false)}>
                   Get Started
                   <i className="fa fa-arrow-right" aria-hidden />
                 </NavLink>

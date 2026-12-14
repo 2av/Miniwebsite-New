@@ -57,7 +57,7 @@ public static class EmailLibraryCatalog
                 "If you need help with the registration process, please contact <a href=\"mailto:{{support_email}}\">{{support_email}}</a>.",
                 "Regards,<br>{{sender_name}}<br><a href=\"{{website}}\">www.sharebizz.com</a>"),
             "email,user_type,registration_link,invitation_context,support_email,sender_name,website",
-            "Sent when an admin invites someone to register, or sends a Franchise Partner registration link.",
+            "Sent when an admin invites someone to register, a Franchise Partner registration link is sent, or a ShareBizz user emails a DB Profile referral invitation.",
             sent: true),
 
         Def(EmailVerificationOtp, "CE-02 — Email Verification OTP", "auth",
@@ -142,16 +142,11 @@ public static class EmailLibraryCatalog
         Def(DocumentsReceived, "CE-07 — Document Submission Received", "documents",
             "We have received your ShareBizz verification documents",
             Html(
-                "Dear {{first_name}},",
-                "We have received the following documents/details submitted through your ShareBizz Dashboard:",
-                "{{document_list}}",
-                "Submission date: {{submission_date}}<br>Reference ID: {{reference_id}}<br>Current status: {{verification_status}}",
-                "Our team will review the submitted information. You can check the latest status from the Document Verification section of your Dashboard:",
-                "<a href=\"{{dashboard_link}}\">Open your Dashboard</a>",
-                "If any additional information is required, we will contact you.",
-                "For assistance, write to <a href=\"mailto:{{support_email}}\">ShareBizz Support</a>.",
+                "We have received the documents/details submitted through your ShareBizz Dashboard.",
+                "Our team will review the submitted information and update the status within 48 hrs. You can check the latest status from the Document Verification section of your Dashboard:",
+                "Dashboard Link: <a href=\"{{dashboard_link}}\">Open your Dashboard</a>.",
                 "Regards,<br>ShareBizz Support"),
-            "first_name,document_list,submission_date,reference_id,verification_status,dashboard_link,support_email",
+            "dashboard_link",
             "Sent when document verification is submitted and the status becomes Submitted for Verification.",
             sent: true),
 
@@ -160,13 +155,13 @@ public static class EmailLibraryCatalog
             Html(
                 "Dear {{first_name}},",
                 "Your submitted documents have been reviewed and verified successfully.",
-                "Reference ID: {{reference_id}}<br>Verification date: {{approval_date}}",
+                "Verification date: {{approval_date}}",
                 "You can sign in to your ShareBizz Dashboard to continue with the applicable onboarding or account activities:",
                 "<a href=\"{{dashboard_link}}\">Open your Dashboard</a>",
                 "Thank you for completing the verification process.",
                 "If you need assistance, contact <a href=\"mailto:{{support_email}}\">ShareBizz Support</a>.",
                 "Regards,<br>ShareBizz Support"),
-            "first_name,reference_id,approval_date,dashboard_link,support_email",
+            "first_name,approval_date,dashboard_link,support_email",
             "Sent when document review is Approved.",
             sent: true),
 
@@ -178,9 +173,9 @@ public static class EmailLibraryCatalog
                 "Document / field requiring attention: {{document_name}}<br>Reason: {{reason}}<br>Action required: {{required_correction}}",
                 "Please sign in to your Dashboard and submit the corrected information in the Document Verification section:",
                 "<a href=\"{{dashboard_link}}\">Open your Dashboard</a>",
-                "If you need help understanding the requested correction, contact <a href=\"mailto:{{support_email}}\">ShareBizz Support</a> and mention reference {{reference_id}}.",
+                "If you need help understanding the requested correction, contact <a href=\"mailto:{{support_email}}\">ShareBizz Support</a>.",
                 "Regards,<br>ShareBizz Support"),
-            "first_name,document_name,reason,required_correction,dashboard_link,support_email,reference_id",
+            "first_name,document_name,reason,required_correction,dashboard_link,support_email",
             "Sent when document review is Resubmission Required. A Rejected decision does not send this email.",
             sent: true),
 
@@ -592,7 +587,7 @@ public static class EmailLibraryMessages
 
     public static string Inr(decimal value) => "₹" + value.ToString("N2", India);
 
-    public static string Date(DateTime value) => value.ToString("dd MMM yyyy", India);
+    public static string Date(DateTime value) => DisplayDate.Day(value);
 
     public static string Time(DateTime value) => value.ToString("HH:mm", India);
 

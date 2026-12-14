@@ -39,6 +39,15 @@ public class DbProfileCheckoutController : ControllerBase
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
+    [HttpPost("complimentary")]
+    public async Task<ActionResult<ApiResult<ClaimComplimentaryDbProfileResult>>> Complimentary(
+        [FromBody] ClaimComplimentaryDbProfileRequest request,
+        CancellationToken ct)
+    {
+        var result = await _checkout.ClaimComplimentaryAsync(request, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
     [HttpPost("checkout")]
     public async Task<ActionResult<ApiResult<DbProfileCheckoutResultDto>>> Checkout(
         [FromBody] DbProfileCheckoutRequest request,

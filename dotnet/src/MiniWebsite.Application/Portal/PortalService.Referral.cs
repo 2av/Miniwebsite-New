@@ -198,6 +198,13 @@ public partial class PortalService
             && !string.IsNullOrWhiteSpace(bank?.UpiId)
             && !string.IsNullOrWhiteSpace(bank?.UpiName);
 
+        var registered = referredRows.Where(r => r.UserId is > 0).ToList();
+        var successfulReferrals = registered.Count(r => r.CustomerPaid);
+        var pendingReferrals = registered.Count - successfulReferrals;
+        var eligibleCommission = registered
+            .Where(r => r.CustomerPaid && r.CommissionStatus == "Eligible")
+            .Sum(r => r.Amount);
+
         var code = user.Referral.ReferralCode ?? "";
         var link = string.IsNullOrWhiteSpace(code) ? "" : $"/registration/customer?ref={code}";
         var role = RoleApi(user.LoginRole);
@@ -223,7 +230,7 @@ public partial class PortalService
             link,
             pendingAmount,
             totalEarning,
-            referredRows.Count,
+            registered.Count,
             totalSales,
             totalMwCreated,
             bankComplete,
@@ -231,7 +238,10 @@ public partial class PortalService
                 bank?.BankName, bank?.AccountHolder, bank?.AccountNumber,
                 bank?.IfscCode, bank?.UpiId, bank?.UpiName),
             referredUsers,
-            legacyEarnings));
+            legacyEarnings,
+            successfulReferrals,
+            pendingReferrals,
+            eligibleCommission));
     }
 
     internal sealed record PartnerInvoicePick(int Id, string? PaymentStatus);
@@ -283,7 +293,7 @@ public partial class PortalService
                 || pay.Paid > 0;
             var isRejected = string.Equals(re?.Status, "Rejected", StringComparison.OrdinalIgnoreCase);
             var referralLocked = !OnboardingAccess.ReferralUnlocked(
-                referrer.AssignedRole?.Prefix, referrer.ReferralEligibleAt, AppClock.Now);
+                referrer.AssignedRole?.Prefix, OnboardingAccess.EffectiveReferralEligibleAt(referrer), AppClock.Now);
             var commission = isRejected
                 ? "Rejected"
                 : amount <= 0 || !customerPaid || referralLocked
@@ -298,7 +308,7 @@ public partial class PortalService
             else if (isPaid)
             {
                 var paidOn = re?.PaymentDate ?? (pay.Paid > 0 ? pay.Last : null);
-                payout = "Paid on " + (paidOn ?? AppClock.Now).ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
+                payout = "Paid on " + (paidOn ?? AppClock.Now).ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
             }
             else
                 payout = "Pending";
@@ -354,6 +364,7 @@ public partial class PortalService
                 DPaymentDate = dc == null ? null : sale.PaidOn?.ToString("o", CultureInfo.InvariantCulture),
                 FUserEmail = dc?.FranchiseeEmail,
                 OrderDescription = order == null ? "" : DescribeOrder(order.ServiceName, order.PlanName),
+                CustomerPaid = customerPaid,
                 CommissionStatus = commission,
                 PayableAmount = amount + commissionGst - tds,
                 PartnerInvoiceId = partnerInvoice?.Id,

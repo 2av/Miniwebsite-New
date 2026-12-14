@@ -34,7 +34,11 @@ type ReferredUser = {
 type ReferralData = {
   pageTitle: string
   totalEarning: number
+  eligibleCommission: number
   referralCount: number
+  successfulReferrals: number
+  pendingReferrals: number
+  hasReferralSplit: boolean
   referredUsers: ReferredUser[]
 }
 
@@ -99,11 +103,46 @@ function normalizeUser(raw: unknown): ReferredUser {
 function normalize(raw: unknown): ReferralData {
   const o = (raw ?? {}) as Record<string, unknown>
   const users = ((pick(o, 'referredUsers', 'ReferredUsers') as unknown[]) || []) as unknown[]
+  const hasEligible = Object.prototype.hasOwnProperty.call(o, 'eligibleCommission')
+    || Object.prototype.hasOwnProperty.call(o, 'EligibleCommission')
+  const hasReferralSplit = Object.prototype.hasOwnProperty.call(o, 'successfulReferrals')
+    || Object.prototype.hasOwnProperty.call(o, 'SuccessfulReferrals')
   return {
     pageTitle: text(pick(o, 'pageTitle', 'PageTitle'), 'Referral Details'),
     totalEarning: Number(pick(o, 'totalEarning', 'TotalEarning') ?? 0),
+    eligibleCommission: hasEligible
+      ? Number(pick(o, 'eligibleCommission', 'EligibleCommission') ?? 0)
+      : Number(pick(o, 'totalEarning', 'TotalEarning') ?? 0),
     referralCount: Number(pick(o, 'referralCount', 'ReferralCount') ?? 0),
+    successfulReferrals: Number(pick(o, 'successfulReferrals', 'SuccessfulReferrals') ?? 0),
+    pendingReferrals: Number(pick(o, 'pendingReferrals', 'PendingReferrals') ?? 0),
+    hasReferralSplit,
     referredUsers: users.map(normalizeUser),
+  }
+}
+
+function referralTotals(data: ReferralData) {
+  if (data.hasReferralSplit) {
+    return {
+      total: data.referralCount,
+      successful: data.successfulReferrals,
+      pending: data.pendingReferrals,
+      commission: data.eligibleCommission,
+    }
+  }
+
+  const registered = data.referredUsers.filter((row) => (row.userId ?? 0) > 0)
+  const successful = registered.filter(
+    (row) => row.commissionStatus === 'Eligible' || /^paid\b/i.test(row.sbPayoutStatus),
+  ).length
+  const commission = registered
+    .filter((row) => row.commissionStatus === 'Eligible')
+    .reduce((sum, row) => sum + row.commissionAmount, 0)
+  return {
+    total: registered.length,
+    successful,
+    pending: registered.length - successful,
+    commission,
   }
 }
 
@@ -129,6 +168,7 @@ export function ReferralPage({ title }: { title?: string } = {}) {
 
   const pageTitle = title || data?.pageTitle || 'Referral Details'
   const referredUsers = data?.referredUsers ?? []
+  const totals = data ? referralTotals(data) : null
   const pager = useClientPagination(referredUsers.length, { resetKey: session?.email ?? '' })
   const pagedUsers = pager.slice(referredUsers)
 
@@ -146,33 +186,47 @@ export function ReferralPage({ title }: { title?: string } = {}) {
       {data ? (
         <div className="mw-card mb-4">
           <div className="mw-card-body">
-            <div className="ReferralDetails-head">
-              <div className="mw-dash-card-grid">
-                <div className="card_area">
-                  <div className="card">
-                    <div className="img mw-dash-card-icon mw-dash-card-icon--blue" aria-hidden>
-                      <i className="fa-solid fa-users" />
-                    </div>
-                    <div className="content">
-                      <p>Total Referred</p>
-                      <h4>{data.referralCount}</h4>
-                    </div>
-                  </div>
+            <div className="ref-stats">
+              {[
+                {
+                  icon: 'fa-users',
+                  tone: 'purple',
+                  label: 'Total Referred',
+                  value: String(totals?.total ?? 0),
+                  title: 'Total users registered through your referral link or invitation.',
+                },
+                {
+                  icon: 'fa-check',
+                  tone: 'green',
+                  label: 'Successful Referrals',
+                  value: String(totals?.successful ?? 0),
+                  title: 'Referred users who completed an eligible purchase with successful payment.',
+                },
+                {
+                  icon: 'fa-clock-o',
+                  tone: 'amber',
+                  label: 'Pending Referrals',
+                  value: String(totals?.pending ?? 0),
+                  title: 'Referred users who have not yet completed an eligible purchase.',
+                },
+                {
+                  icon: 'fa-database',
+                  tone: 'purple',
+                  label: 'Total Commission Earned',
+                  value: `₹ ${formatInr(totals?.commission ?? 0)}`,
+                  title: 'Total eligible referral commission calculated for successful sales.',
+                },
+              ].map((item) => (
+                <div key={item.label} className="ref-stat" title={item.title}>
+                  <span className={`ref-stat-icon is-${item.tone}`} aria-hidden="true">
+                    <i className={`fa ${item.icon}`} />
+                  </span>
+                  <span>
+                    <span className="ref-stat-label">{item.label}</span>
+                    <strong>{item.value}</strong>
+                  </span>
                 </div>
-                <div className="card_area">
-                  <div className="card">
-                    <div className="img mw-dash-card-icon mw-dash-card-icon--blue" aria-hidden>
-                      <i className="fa-solid fa-indian-rupee-sign" />
-                    </div>
-                    <div className="content">
-                      <p>Total Commission Earning</p>
-                      <h4>
-                        <i className="fa fa-inr" aria-hidden /> {formatInr(data.totalEarning)}/-
-                      </h4>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              ))}
             </div>
 
             <section className="pt-6">

@@ -73,6 +73,6 @@ public static class VerificationHistory
     public static string Format(DateTime? value)
     {
         if (value is not { Year: > 1 } at) return "";
-        return at.ToString("dd-MM-yyyy HH:mm", CultureInfo.InvariantCulture);
+        return at.ToString("dd MMM yyyy HH:mm", CultureInfo.InvariantCulture);
     }
 }

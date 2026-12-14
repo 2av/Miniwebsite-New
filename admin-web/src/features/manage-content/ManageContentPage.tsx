@@ -16,8 +16,18 @@ import { HtmlRichEditor } from '@/shared/ui/HtmlRichEditor'
 export const CONTENT_TYPES = [
   { value: 'terms_conditions', slug: 'terms-conditions', label: 'Terms & Conditions', badge: 'Legal' },
   { value: 'privacy_policy', slug: 'privacy-policy', label: 'Privacy Policy', badge: 'Privacy' },
-  { value: 'franchisee_agreement', slug: 'franchisee-agreement', label: 'Franchisee Agreement', badge: 'Partnership' },
-  { value: 'franchisee_distributer', slug: 'franchisee-distributer', label: 'Franchisee Distributer', badge: 'Program' },
+  {
+    value: 'refund_cancellation_renewal_policy',
+    slug: 'refund-cancellation-renewal-policy',
+    label: 'Refund, Cancellation & Renewal Policy',
+    badge: 'Policy',
+  },
+  { value: 'sales_channel_sbu', slug: 'sbu', label: 'SBU', badge: 'SBU' },
+  { value: 'franchisee_distributer', slug: 'fsp', label: 'FSP', badge: 'FSP' },
+  { value: 'sales_channel_smp', slug: 'smp', label: 'SMP', badge: 'SMP' },
+  { value: 'sales_channel_psp', slug: 'psp', label: 'PSP', badge: 'PSP' },
+  { value: 'sales_channel_dmp', slug: 'dmp', label: 'DMP', badge: 'DMP' },
+  { value: 'franchisee_agreement', slug: 'frp', label: 'FRP', badge: 'FRP' },
   {
     value: 'mw_full_franchise_agreement',
     slug: 'mw-full-franchise-agreement',

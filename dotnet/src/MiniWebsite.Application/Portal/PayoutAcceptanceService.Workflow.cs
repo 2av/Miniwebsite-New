@@ -203,7 +203,7 @@ public partial class PayoutAcceptanceService
         if (string.Equals(prefix, RolePrefixes.ShareBizzUser, StringComparison.OrdinalIgnoreCase))
         {
             return user.OnboardingStage == OnboardingStage.Approved
-                && OnboardingAccess.ReferralUnlocked(prefix, user.ReferralEligibleAt, AppClock.Now);
+                && OnboardingAccess.ReferralUnlocked(prefix, OnboardingAccess.EffectiveReferralEligibleAt(user), AppClock.Now);
         }
 
         return OnboardingAccess.PaysMembership(prefix) && user.OnboardingStage == OnboardingStage.ReadyToSell;

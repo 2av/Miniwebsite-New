@@ -132,6 +132,9 @@ export function PublicFooter() {
               <Link to="/privacy-policy" className="hover:underline">
                 Privacy Policy
               </Link>
+              <Link to="/refund-cancellation-renewal-policy" className="hover:underline">
+                Refund, Cancellation & Renewal Policy
+              </Link>
               <Link to="/terms-conditions" className="hover:underline">
                 Terms & Conditions
               </Link>

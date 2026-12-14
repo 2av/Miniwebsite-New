@@ -1,15 +1,38 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
-import { ApiError } from '@/shared/api/client'
-import { clearCardInProcess, savePendingProfile, stepPath } from '@/features/website/cardContext'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
+import { apiGet, apiSend, ApiError } from '@/shared/api/client'
+import { getAuthSession } from '@/shared/auth/session'
+import { clearCardInProcess, clearPendingProfile, savePendingProfile, setCardInProcess, stepPath } from '@/features/website/cardContext'
 import { pickVal, websiteApi } from '@/features/website/websiteApi'
 import type { WebsiteOutletContext } from '@/features/website/WebsiteBuilderLayout'
 import { siteUrl } from '@/lib/utils'
-import { PortalPageHeader } from '@/components/layout/PortalPageHeader'
-import { MwAlert, MwField, MwInput, MwStepActions } from '@/components/form/MwControls'
+import { MwAlert, MwStepActions } from '@/components/form/MwControls'
+
+const NAME_LIMIT = 50
+const NAME_CHANGES = 3
+
+const PROFILE_STEPS = [
+  'Business Identity & URL',
+  'Business Information',
+  'Products & Services',
+  'Offers & Promotions',
+  'Appointment Booking',
+  'Media & Portfolio',
+  'Social Links & Payments',
+  'Design & Preview',
+]
 
 function urlFromName(name: string) {
   return name.trim().replace(/[^A-Za-z0-9\s-]/g, '').replace(/ /g, '-')
+}
+
+function publicHost() {
+  const origin = (import.meta.env.VITE_SITE_URL || 'https://sharebizz.com').replace(/\/$/, '')
+  try {
+    return new URL(origin).host
+  } catch {
+    return 'sharebizz.com'
+  }
 }
 
 type UrlCheck = { state: 'idle' | 'checking' | 'available' | 'taken'; message: string; slug: string }
@@ -39,8 +62,11 @@ export function BusinessNamePage() {
   const [msg, setMsg] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [firstFree, setFirstFree] = useState(() =>
+    ['FRP', 'DMP', 'PSP', 'SMP', 'FST', 'FSP'].includes((getAuthSession()?.rolePrefix || '').toUpperCase()),
+  )
   const [urlCheck, setUrlCheck] = useState<UrlCheck>({ state: 'idle', message: '', slug: '' })
-  const urlEdited = useRef(false)
+  const [nameChangesUsed, setNameChangesUsed] = useState(0)
   const activeId = isNew ? null : cardId
 
   useEffect(() => {
@@ -57,12 +83,25 @@ export function BusinessNamePage() {
         setDisplayName(dn || cn)
         setSlug(String(pickVal(raw, 'slug', 'Slug') ?? ''))
         setPreviousSlug(String(pickVal(raw, 'previousSlug', 'PreviousSlug') ?? ''))
-        urlEdited.current = true
+        setNameChangesUsed(Number(pickVal(raw, 'nameChangeCount', 'NameChangeCount') ?? 0))
       } catch (e) {
         setErr(e instanceof Error ? e.message : 'Failed to load')
       }
     })()
   }, [activeId, email, isNew])
+
+  useEffect(() => {
+    if (activeId || !email) return
+    let cancelled = false
+    void apiGet<Record<string, unknown>>('/api/v1/payments/db-profile', { email, cardId: 0 })
+      .then((page) => {
+        if (!cancelled) setFirstFree(Boolean(pickVal(page, 'complimentaryFirst', 'ComplimentaryFirst')))
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [activeId, email])
 
   const previewSlug = urlCheck.slug || urlFromName(compName) || slug
   const businessUrl = useMemo(() => (previewSlug ? publicUrlForSlug(previewSlug) : ''), [previewSlug])
@@ -70,7 +109,7 @@ export function BusinessNamePage() {
 
   useEffect(() => {
     const name = compName.trim()
-    if (!name) {
+    if (name.length < 3) {
       setUrlCheck({ state: 'idle', message: '', slug: '' })
       return
     }
@@ -108,14 +147,9 @@ export function BusinessNamePage() {
   }, [compName, activeId, email])
 
   function onBusinessName(value: string) {
-    setDisplayName(value)
-    if (!urlEdited.current) setCompName(urlFromName(value))
-  }
-
-  function onBusinessUrl(value: string) {
-    const next = value.replace(/[^A-Za-z0-9\s-]/g, '')
-    setCompName(next)
-    urlEdited.current = next !== urlFromName(displayName)
+    const next = value.slice(0, NAME_LIMIT)
+    setDisplayName(next)
+    setCompName(urlFromName(next))
   }
 
   async function save(e: React.FormEvent) {
@@ -124,6 +158,11 @@ export function BusinessNamePage() {
     setErr(null)
     setMsg(null)
     try {
+      const typedName = displayName.trim()
+      if (typedName.length < 3 || typedName.length > NAME_LIMIT) {
+        setErr(`Business name must be 3 to ${NAME_LIMIT} characters.`)
+        return
+      }
       if (compName.trim() && urlCheck.state === 'taken') {
         setErr(urlCheck.message || 'This business URL is not available.')
         return
@@ -139,7 +178,7 @@ export function BusinessNamePage() {
       } else {
         const name = displayName.trim()
         const urlName = compName.trim()
-        if (!name || !urlName) {
+        if (!urlName) {
           setErr('Enter the business name and business URL.')
           return
         }
@@ -155,6 +194,26 @@ export function BusinessNamePage() {
           setErr(message)
           return
         }
+        if (firstFree) {
+          try {
+            const claimed = await apiSend<{ cardId?: number; CardId?: number }>(
+              'post',
+              '/api/v1/payments/db-profile/complimentary',
+              { email, compName: urlName, displayName: name },
+            )
+            const payload = (claimed.data ?? {}) as { cardId?: number; CardId?: number }
+            const cardId = Number(payload.cardId ?? payload.CardId ?? 0)
+            if (cardId > 0) {
+              clearPendingProfile()
+              setCardInProcess(cardId)
+              navigate(stepPath('/website/select-theme', cardId))
+              return
+            }
+          } catch (claimError) {
+            const message = claimError instanceof ApiError ? claimError.message : ''
+            if (!message.toLowerCase().includes('already been used')) throw claimError
+          }
+        }
         savePendingProfile({ compName: urlName, displayName: name })
         navigate('/payment/db-profile?new=1')
       }
@@ -166,94 +225,157 @@ export function BusinessNamePage() {
   }
 
   const nextHref = stepPath('/website/select-theme', activeId)
+  const nameLength = displayName.trim().length
+  const changesLeft = Math.max(0, NAME_CHANGES - nameChangesUsed)
+  const shownSlug = (urlCheck.slug || previewSlug || '').replace(/^\//, '')
+  const shownUrl = shownSlug ? `${publicHost()}/${shownSlug}` : ''
+  const nameReady = nameLength >= 3 && nameLength <= NAME_LIMIT
+
+  useEffect(() => {
+    document.title = 'Business Identity & URL'
+  }, [])
 
   return (
-    <>
-      <PortalPageHeader title="Business Name" subtitle="Website Builder" />
+    <div className="biz-id">
+      <div className="biz-id-head">
+        <div>
+          <h1>Business Identity &amp; URL</h1>
+          <p>Start with your business name and create your unique public DB Profile address.</p>
+        </div>
+        <nav className="sb-crumbs" aria-label="breadcrumb">
+          <Link to="/dashboard">My DB Profile</Link>
+          <span aria-hidden="true">/</span>
+          <span className="is-current">{isNew || !activeId ? 'Create New Profile' : 'Business Identity & URL'}</span>
+        </nav>
+      </div>
+
+      <ol className="biz-steps">
+        {PROFILE_STEPS.map((label, index) => (
+          <li key={label} className={index === 0 ? 'is-current' : 'is-upcoming'} aria-current={index === 0 ? 'step' : undefined}>
+            <span>{index + 1}</span>
+            {label}
+          </li>
+        ))}
+      </ol>
 
       {err ? <MwAlert tone="danger">{err}</MwAlert> : null}
       {msg ? <MwAlert tone="success">{msg}</MwAlert> : null}
 
-      <div className="card mb-4 mw-card">
-        <div className="card-body mw-card-body">
-          <form
-            className="business_name_form mw-form mw-business-name-form"
-            data-card-number={activeId ?? ''}
-            onSubmit={(e) => void save(e)}
-          >
-            <div className="mw-business-name-fields-row">
-              <MwField label="Business Name" required htmlFor="d_display_name" large>
-                <MwInput
-                  type="text"
-                  id="d_display_name"
-                  name="d_display_name"
-                  className="d_display_name mw-input-lg"
-                  maxLength={199}
-                  value={displayName}
-                  onChange={(e) => onBusinessName(e.target.value)}
-                  placeholder="Enter Business Name"
-                  required
-                />
-              </MwField>
-              <MwField label="Business URL" required htmlFor="d_comp_name" large>
-                <MwInput
-                  type="text"
-                  id="d_comp_name"
-                  name="d_comp_name"
-                  className="d_comp_name mw-input-lg"
-                  maxLength={199}
-                  value={compName}
-                  onChange={(e) => onBusinessUrl(e.target.value)}
-                  placeholder="Business URL"
-                  pattern="[A-Za-z0-9\s\-]+"
-                  title="Only letters, numbers, spaces and hyphen (-) are allowed."
-                  required
-                />
-                {urlCheck.state !== 'idle' ? <p className={`mw-url-status is-${urlCheck.state}`}>{urlCheck.message}</p> : null}
-              </MwField>
-            </div>
-
-            {businessUrl || activeId ? (
-              <div className="mw-business-name-url-extra">
-                <div className="mw-meta">
-                  {businessUrl ? (
-                    <p className="mw-meta-line">
-                      <i className="fa fa-link" aria-hidden />
-                      <span className="mw-meta-label">URL:</span>
-                      <a className="mw-meta-link" href={businessUrl} target="_blank" rel="noopener noreferrer">
-                        {businessUrl}
-                      </a>
-                    </p>
-                  ) : null}
-                  {previousUrl ? (
-                    <p className="mw-meta-line">
-                      <i className="fa fa-history" aria-hidden />
-                      <span className="mw-meta-label">Previous URL (reference):</span>
-                      <a
-                        className="mw-meta-link mw-meta-link--muted"
-                        href={previousUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {previousUrl}
-                      </a>
-                    </p>
-                  ) : null}
-                </div>
+      <form
+        className="business_name_form mw-form"
+        data-card-number={activeId ?? ''}
+        onSubmit={(e) => void save(e)}
+      >
+        <div className="biz-id-grid">
+          <div className="biz-id-main">
+            <section className="biz-card">
+              <h2>
+                <i className="fa fa-building" aria-hidden="true" />
+                Business Identity
+              </h2>
+              <label htmlFor="d_display_name">
+                Business Name <span className="req">*</span>
+              </label>
+              <input
+                type="text"
+                id="d_display_name"
+                name="d_display_name"
+                className="biz-name-input"
+                maxLength={NAME_LIMIT}
+                value={displayName}
+                onChange={(e) => onBusinessName(e.target.value)}
+                placeholder="Enter your business name (e.g. Sharma Electronics)"
+                required
+              />
+              <div className="biz-name-meta">
+                <span>Enter your business name (e.g. Sharma Electronics)</span>
+                <span>{displayName.length} / {NAME_LIMIT}</span>
               </div>
-            ) : null}
+              <p className="biz-name-rule">
+                <i className="fa fa-info-circle" aria-hidden="true" />
+                Minimum 3 characters • Maximum {NAME_LIMIT} characters
+              </p>
+            </section>
 
-            <MwStepActions
-              back="/dashboard"
-              next={activeId ? nextHref : undefined}
-              saveLabel={activeId ? 'Save' : 'Payment'}
-              busyLabel={activeId ? 'Saving...' : 'Please wait...'}
-              busy={busy}
-              disabled={urlCheck.state === 'taken' || urlCheck.state === 'checking'}
-            />
-          </form>
+            <section className="biz-card">
+              <div className="biz-url-top">
+                <h2>
+                  <i className="fa fa-globe" aria-hidden="true" />
+                  Your Public Profile URL
+                </h2>
+                {urlCheck.state === 'available' ? (
+                  <span className="biz-url-badge is-ok">
+                    <i className="fa fa-check" aria-hidden="true" />
+                    <span>
+                      <small>Availability check</small>
+                      Available
+                    </span>
+                  </span>
+                ) : null}
+                {urlCheck.state === 'taken' ? (
+                  <span className="biz-url-badge is-bad">
+                    <i className="fa fa-times" aria-hidden="true" />
+                    <span>
+                      <small>Availability check</small>
+                      Not available
+                    </span>
+                  </span>
+                ) : null}
+                {urlCheck.state === 'checking' ? (
+                  <span className="biz-url-badge is-wait">
+                    <span>
+                      <small>Availability check</small>
+                      Checking…
+                    </span>
+                  </span>
+                ) : null}
+              </div>
+              <p className="biz-url-value">
+                {shownUrl ? (
+                  <a href={businessUrl || `https://${shownUrl}`} target="_blank" rel="noopener noreferrer">
+                    {shownUrl}
+                  </a>
+                ) : (
+                  <span className="is-empty">{publicHost()}/your-business-name</span>
+                )}
+              </p>
+              {urlCheck.state === 'taken' && urlCheck.message ? <p className="biz-url-error">{urlCheck.message}</p> : null}
+              {previousUrl ? (
+                <p className="biz-url-prev">
+                  Previous URL: <a href={previousUrl} target="_blank" rel="noopener noreferrer">{previousUrl}</a>
+                </p>
+              ) : null}
+              <p className="biz-name-rule">
+                <i className="fa fa-info-circle" aria-hidden="true" />
+                You will confirm one unique URL for your public profile.
+              </p>
+            </section>
+          </div>
+
+          <aside className="biz-change">
+            <h2>
+              <i className="fa fa-pencil" aria-hidden="true" />
+              Business Name Change
+            </h2>
+            <span className="biz-change-icon" aria-hidden="true">
+              <i className="fa fa-refresh" />
+            </span>
+            <p>You can change your business name up to {NAME_CHANGES} times.</p>
+            <p className="biz-change-left">
+              Changes remaining: <strong>{changesLeft} of {NAME_CHANGES}</strong>
+            </p>
+          </aside>
         </div>
-      </div>
-    </>
+
+        <MwStepActions
+          back="/dashboard"
+          next={activeId ? nextHref : undefined}
+          saveLabel={activeId ? 'Save' : firstFree ? 'Continue' : 'Payment'}
+          busyLabel={activeId || firstFree ? 'Saving...' : 'Please wait...'}
+          busy={busy}
+          disabled={!nameReady || urlCheck.state === 'taken' || urlCheck.state === 'checking' || urlCheck.state === 'idle'}
+        />
+      </form>
+    </div>
   )
 }

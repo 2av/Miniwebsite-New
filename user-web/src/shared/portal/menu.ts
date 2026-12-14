@@ -19,10 +19,13 @@ export type PortalFeature =
   | 'id-card'
 
 export type PortalMenuItem = {
-  id: PortalFeature
+  id: string
   label: string
   icon: string
   url: string
+  locked?: boolean
+  lockTitle?: string
+  children?: PortalMenuItem[]
 }
 
 const ITEMS: Record<PortalFeature, PortalMenuItem> = {
@@ -37,7 +40,7 @@ const ITEMS: Record<PortalFeature, PortalMenuItem> = {
   },
   'tax-invoice': {
     id: 'tax-invoice',
-    label: 'Self Invoice',
+    label: 'Billing & Invoices',
     icon: 'fa-file-text-o',
     url: '/tax-invoice',
   },
@@ -61,7 +64,7 @@ const PARTNER_MENU: PortalFeature[] = [
  * Must stay aligned with `PortalMenu.cs`.
  */
 const MENU_BY_PREFIX: Record<UserTypePrefix, PortalFeature[]> = {
-  SBU: ['dashboard', 'referral', 'customers', 'verification', 'tax-invoice', 'marketing'],
+  SBU: ['dashboard', 'verification', 'referral', 'customers', 'tax-invoice', 'marketing'],
   SBPU: ['dashboard'],
   FRP: PARTNER_MENU,
   DMP: PARTNER_MENU,
@@ -89,15 +92,19 @@ function referralUnlocked(gate?: OnboardingGate | null) {
   return !Number.isNaN(at) && Date.now() >= at
 }
 
+function sbuDocumentsApproved(stage: string) {
+  return stage === 'Approved' || stage === 'Ready to sell'
+}
+
 export function portalFeaturesFor(prefix?: string | null, gate?: OnboardingGate | null): PortalFeature[] {
   const key = normalizeRolePrefix(prefix)
   const catalog = key ? MENU_BY_PREFIX[key] : (['dashboard'] as PortalFeature[])
   if (!key || !STAGE_GATED.has(key)) return catalog
   const stage = (gate?.stage || 'Ready to sell').trim()
   if (key === 'SBU') {
-    if (stage === 'Account only' || stage === 'Payment due') return ['dashboard']
-    const open: PortalFeature[] = ['dashboard', 'customers', 'marketing']
-    if (referralUnlocked(gate)) open.push('referral', 'verification', 'tax-invoice')
+    if (!sbuDocumentsApproved(stage)) return ['dashboard', 'verification']
+    const open: PortalFeature[] = ['dashboard', 'customers', 'marketing', 'verification']
+    if (referralUnlocked(gate)) open.push('referral', 'tax-invoice')
     return open.filter((item) => catalog.includes(item))
   }
   if (stage === 'Account only' || stage === 'Payment due') return ['dashboard']
@@ -114,15 +121,92 @@ export function hasPortalFeature(
 }
 
 export function getPortalMenu(prefix?: string | null, gate?: OnboardingGate | null): PortalMenuItem[] {
-  return portalFeaturesFor(prefix, gate).map((id) => ITEMS[id])
+  const key = normalizeRolePrefix(prefix)
+  const stage = (gate?.stage || '').trim()
+  if (key === 'SBU' && stage && !sbuDocumentsApproved(stage)) {
+    return MENU_BY_PREFIX.SBU.map((id) => ({
+      ...ITEMS[id],
+      locked: id !== 'dashboard' && id !== 'verification',
+      lockTitle:
+        id === 'dashboard' || id === 'verification'
+          ? undefined
+          : 'Unlocks after document verification is approved.',
+    }))
+  }
+  if (key === 'FSP' && (stage === 'Account only' || stage === 'Payment due')) {
+    return [
+      { id: 'dashboard', label: 'Dashboard', icon: 'fa-home', url: '/dashboard' },
+      { id: 'customers', label: 'My Customers', icon: 'fa-user', url: '/customer-manager', locked: true },
+      { id: 'referral', label: 'Referral Links', icon: 'fa-link', url: '/referral', locked: true },
+      {
+        id: 'verification',
+        label: 'Document Verification',
+        icon: 'fa-file-text-o',
+        url: '/verification',
+        locked: true,
+      },
+      { id: 'tax-invoice', label: 'Download Invoice', icon: 'fa-download', url: '/tax-invoice', locked: true },
+    ]
+  }
+  if (
+    key &&
+    key !== 'SBU' &&
+    STAGE_GATED.has(key) &&
+    (stage === 'Document verification' || stage === 'Waiting for review')
+  ) {
+    const open = new Set(portalFeaturesFor(prefix, gate))
+    const showLocked = new Set<PortalFeature>(['referral', 'customers'])
+    return MENU_BY_PREFIX[key]
+      .filter((id) => open.has(id) || showLocked.has(id))
+      .map((id) => ({
+        ...ITEMS[id],
+        label:
+          id === 'customers' ? 'My Referral Customers' : id === 'referral' ? 'ShareBizz Referral links' : ITEMS[id].label,
+        locked: !open.has(id),
+        lockTitle: open.has(id) ? undefined : 'Unlocks after document verification is approved.',
+      }))
+  }
+  return withSbuCustomerSplit(portalFeaturesFor(prefix, gate).map((id) => ITEMS[id]), prefix, gate)
+}
+
+/** After the SBU referral activation, Customer Manager opens into the two customer lists. */
+function withSbuCustomerSplit(
+  items: PortalMenuItem[],
+  prefix?: string | null,
+  gate?: OnboardingGate | null,
+): PortalMenuItem[] {
+  if (normalizeRolePrefix(prefix) !== 'SBU' || !referralUnlocked(gate)) return items
+  return items.map((item) => {
+    if (item.id !== 'customers') return item
+    return {
+      ...item,
+      children: [
+        {
+          id: 'business-customers',
+          label: 'My Business Customers',
+          icon: 'fa-building',
+          url: '/customer-manager/business',
+        },
+        {
+          id: 'referral-customers',
+          label: 'My Referral Customers',
+          icon: 'fa-user-plus',
+          url: '/customer-manager/referral',
+        },
+      ],
+    }
+  })
 }
 
 function websiteAllowed(prefix: string | null | undefined, pathname: string, gate?: OnboardingGate | null) {
   const key = normalizeRolePrefix(prefix)
   if (!key || !STAGE_GATED.has(key)) return true
   const stage = (gate?.stage || 'Ready to sell').trim()
-  if (key === 'SBU' && (stage === 'Payment due' || stage === 'Account only'))
-    return pathname === '/website/business-name' || pathname.startsWith('/website/business-name/')
+  if (key === 'SBU' && !sbuDocumentsApproved(stage))
+    return (
+      (stage === 'Payment due' || stage === 'Account only') &&
+      (pathname === '/website/business-name' || pathname.startsWith('/website/business-name/'))
+    )
   if (stage === 'Payment due' || stage === 'Account only') return false
   if (key === 'SBU') return true
   if (stage === 'Document verification' || stage === 'Waiting for review') return false
@@ -162,6 +246,8 @@ export function canAccessPortalPath(
   if (pathname === '/website' || pathname.startsWith('/website/')) return websiteAllowed(prefix, pathname, gate)
   const feature = pathFeature(pathname)
   if (!feature) return false
+  if (pathname === '/customer-manager/referral' || pathname.startsWith('/customer-manager/referral/'))
+    return normalizeRolePrefix(prefix) === 'SBU' && hasPortalFeature(prefix, 'referral', gate)
   if (feature === 'referral-area')
     return hasPortalFeature(prefix, 'referral', gate) || hasPortalFeature(prefix, 'sales', gate)
   return hasPortalFeature(prefix, feature, gate)

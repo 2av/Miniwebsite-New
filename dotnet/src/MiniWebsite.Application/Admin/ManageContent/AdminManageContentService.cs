@@ -13,8 +13,13 @@ public class AdminManageContentService : IAdminManageContentService
     [
         new("terms_conditions", "Terms & Conditions", "Legal"),
         new("privacy_policy", "Privacy Policy", "Privacy"),
-        new("franchisee_agreement", "Franchisee Agreement", "Partnership"),
-        new("franchisee_distributer", "Franchisee Distributer", "Program"),
+        new("refund_cancellation_renewal_policy", "Refund, Cancellation & Renewal Policy", "Policy"),
+        new("sales_channel_sbu", "SBU", "SBU"),
+        new("franchisee_distributer", "FSP", "FSP"),
+        new("sales_channel_smp", "SMP", "SMP"),
+        new("sales_channel_psp", "PSP", "PSP"),
+        new("sales_channel_dmp", "DMP", "DMP"),
+        new("franchisee_agreement", "FRP", "FRP"),
         new("mw_full_franchise_agreement", "SB Full Franchise Agreement", "Franchise"),
         new("mw_franchisee_operation_policy", "SB Franchisee Operation Policy", "Policy"),
     ];

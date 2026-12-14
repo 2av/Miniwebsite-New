@@ -150,8 +150,18 @@ export function AppRouter() {
           <Route path="manage-content" element={<Navigate to="/manage-content/terms-conditions" replace />} />
           <Route path="manage-content/terms-conditions" element={<ManageContentPage contentType="terms_conditions" />} />
           <Route path="manage-content/privacy-policy" element={<ManageContentPage contentType="privacy_policy" />} />
-          <Route path="manage-content/franchisee-agreement" element={<ManageContentPage contentType="franchisee_agreement" />} />
-          <Route path="manage-content/franchisee-distributer" element={<ManageContentPage contentType="franchisee_distributer" />} />
+          <Route
+            path="manage-content/refund-cancellation-renewal-policy"
+            element={<ManageContentPage contentType="refund_cancellation_renewal_policy" />}
+          />
+          <Route path="manage-content/sbu" element={<ManageContentPage contentType="sales_channel_sbu" />} />
+          <Route path="manage-content/fsp" element={<ManageContentPage contentType="franchisee_distributer" />} />
+          <Route path="manage-content/smp" element={<ManageContentPage contentType="sales_channel_smp" />} />
+          <Route path="manage-content/psp" element={<ManageContentPage contentType="sales_channel_psp" />} />
+          <Route path="manage-content/dmp" element={<ManageContentPage contentType="sales_channel_dmp" />} />
+          <Route path="manage-content/frp" element={<ManageContentPage contentType="franchisee_agreement" />} />
+          <Route path="manage-content/franchisee-agreement" element={<Navigate to="/manage-content/frp" replace />} />
+          <Route path="manage-content/franchisee-distributer" element={<Navigate to="/manage-content/fsp" replace />} />
           <Route
             path="manage-content/mw-full-franchise-agreement"
             element={<ManageContentPage contentType="mw_full_franchise_agreement" />}

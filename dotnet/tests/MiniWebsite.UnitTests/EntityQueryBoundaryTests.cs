@@ -48,6 +48,13 @@ public class EntityQueryBoundaryTests
         var visible = await parents.AsNoTracking().ToListAsync();
         Assert.Equal(new[] { "live" }, visible.Select(p => p.Name).ToArray());
 
+        var ordered = await parents.AsNoTracking()
+            .OrderByDescending(p => p.Name)
+            .ThenByDescending(p => p.Id)
+            .Select(p => p.Name)
+            .ToListAsync();
+        Assert.Equal(new[] { "live" }, ordered);
+
         var all = await parents.IgnoreQueryFilters().AsNoTracking().ToListAsync();
         Assert.Equal(2, all.Count);
 

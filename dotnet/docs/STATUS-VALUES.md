@@ -2,7 +2,7 @@
 
 Use only these labels. Do not invent alternatives such as Success, Failed, Inactive, or Pending Payment for these columns.
 
-`Expired on date` and `Paid on date` include the real date, for example `Expired on 12-10-2026` and `Paid on 12-10-2026`.
+`Expired on date` and `Paid on date` include the real date, for example `Expired on 12 Oct 2026` and `Paid on 12 Oct 2026`. Every page, email, and invoice uses `14 Dec 2026`.
 
 ## DB Profile Status
 

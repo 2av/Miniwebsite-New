@@ -27,7 +27,7 @@ public static class CustomerTaxInvoiceHtml
         var sac = string.IsNullOrWhiteSpace(invoice.HsnSacCode) ? "998313" : invoice.HsnSacCode.Trim();
         var description = Describe(invoice);
         var invoiceDate = (invoice.InvoiceDate.Year > 1 ? invoice.InvoiceDate : AppClock.Now)
-            .ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture);
+            .ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
         var place = PlaceOfSupply(invoice.BillingState, invoice.BillingGstNumber);
         var paymentReference = Clean(invoice.RazorpayPaymentId);
         var orderId = First(invoice.OrderCode, invoice.ReferenceNumber, invoice.RazorpayOrderId);

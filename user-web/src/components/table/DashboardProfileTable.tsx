@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { formatDisplayDate } from '@web-shared/formatDate'
 import { TablePagination } from '@/components/table/TablePagination'
 import { useClientPagination } from '@/components/table/useClientPagination'
 
@@ -47,13 +48,7 @@ type DashboardProfileTableProps = {
 }
 
 function fmtDate(value?: string | null) {
-  if (!value) return '-'
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return '-'
-  const dd = String(d.getDate()).padStart(2, '0')
-  const mm = String(d.getMonth() + 1).padStart(2, '0')
-  const yyyy = d.getFullYear()
-  return `${dd}-${mm}-${yyyy}`
+  return formatDisplayDate(value)
 }
 
 function cell(value?: string | number | null) {
@@ -63,7 +58,7 @@ function cell(value?: string | number | null) {
 }
 
 function profileStatus(paymentStatus?: string | null, cardStatus?: string | null) {
-  if (paymentStatus === 'Success') return { className: 'bg-success', text: cardStatus || 'Active' }
+  if (paymentStatus === 'Success' || paymentStatus === 'Complimentary') return { className: 'bg-success', text: cardStatus || 'Active' }
   if (paymentStatus === 'Failed') return { className: 'not-eligible', text: 'Inactive' }
   return { className: 'not-eligible', text: 'Pending Payment' }
 }
@@ -102,6 +97,9 @@ function ProfileActions({ row }: { row: DashboardProfileRow }) {
 
 function PaymentCell({ row }: { row: DashboardProfileRow }) {
   if (row.cardId == null) return <>-</>
+  if (row.paymentStatus === 'Complimentary') {
+    return <span className="badge bg-success paidOn_text">Complimentary</span>
+  }
   if (row.paymentStatus !== 'Success') {
     return (
       <Link className="btn btn-primary paynow_btn" to={`/payment/db-profile?id=${row.cardId}`}>

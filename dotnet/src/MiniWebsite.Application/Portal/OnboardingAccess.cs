@@ -9,7 +9,21 @@ namespace MiniWebsite.Application.Portal;
 /// </summary>
 public static class OnboardingAccess
 {
-    public const int SbReferralLockDays = 0;
+    /// <summary>Set from <c>App:SbReferralLockDays</c> when the API starts. Default is 45.</summary>
+    public static int ReferralLockDays { get; private set; } = 45;
+
+    public static void UseReferralLockDays(int days) => ReferralLockDays = days < 0 ? 0 : days;
+
+    /// <summary>
+    /// SBU referral opens this many days after DB Profile payment. The day count comes from configuration,
+    /// so a paid account follows the current setting rather than the date stored at payment time.
+    /// </summary>
+    public static DateTime? EffectiveReferralEligibleAt(User user)
+    {
+        if (Norm(user.AssignedRole?.Prefix) == RolePrefixes.ShareBizzUser && user.PaidAt is DateTime paid)
+            return paid.AddDays(ReferralLockDays);
+        return user.ReferralEligibleAt;
+    }
 
     public static bool IsStageGated(string? prefix)
     {
@@ -29,6 +43,24 @@ public static class OnboardingAccess
             or RolePrefixes.PrintShopPartner
             or RolePrefixes.FranchisePartner;
     }
+
+    /// <summary>These roles receive one complimentary DB Profile. A later profile is charged.</summary>
+    public static bool GetsComplimentaryDbProfile(string? prefix)
+    {
+        var p = Norm(prefix);
+        return p is RolePrefixes.FranchisePartner
+            or RolePrefixes.DigitalMarketingPartner
+            or RolePrefixes.PrintShopPartner
+            or RolePrefixes.SocialMediaPartner
+            or RolePrefixes.FieldSalesTeam
+            or RolePrefixes.FieldSalesPartner;
+    }
+
+    /// <summary>FRP keeps the complimentary profile for lifetime. Every other eligible role gets one year.</summary>
+    public static DateTime ComplimentaryDbProfileExpiry(string? prefix, DateTime now) =>
+        Norm(prefix) == RolePrefixes.FranchisePartner
+            ? new DateTime(2099, 12, 31)
+            : now.AddYears(1);
 
     public static string MembershipFeeLabel(string? prefix) => Norm(prefix) switch
     {
@@ -54,14 +86,20 @@ public static class OnboardingAccess
         var current = string.IsNullOrWhiteSpace(stage) ? OnboardingStage.ReadyToSell : stage.Trim();
         if (Norm(prefix) == RolePrefixes.ShareBizzUser)
         {
-            if (current is OnboardingStage.AccountOnly or OnboardingStage.PaymentDue)
-                return [PortalMenu.Dashboard];
+            var documentsApproved = current is OnboardingStage.Approved or OnboardingStage.ReadyToSell;
+            if (!documentsApproved)
+                return [PortalMenu.Dashboard, PortalMenu.Verification];
 
-            var open = new List<string> { PortalMenu.Dashboard, PortalMenu.Customers, PortalMenu.Marketing };
+            var open = new List<string>
+            {
+                PortalMenu.Dashboard,
+                PortalMenu.Customers,
+                PortalMenu.Marketing,
+                PortalMenu.Verification,
+            };
             if (ReferralUnlocked(prefix, referralEligibleAt, now))
             {
                 open.Add(PortalMenu.Referral);
-                open.Add(PortalMenu.Verification);
                 open.Add(PortalMenu.TaxInvoice);
             }
 
@@ -101,7 +139,7 @@ public static class OnboardingAccess
         if (user.PaidAt == null)
         {
             user.PaidAt = now;
-            user.ReferralEligibleAt ??= now.AddDays(SbReferralLockDays);
+            user.ReferralEligibleAt ??= now.AddDays(ReferralLockDays);
         }
 
         if (user.OnboardingStage is OnboardingStage.AccountOnly or OnboardingStage.PaymentDue)

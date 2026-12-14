@@ -47,10 +47,25 @@ public class RegistrationController : ControllerBase
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
+    [HttpGet("referral-invite")]
+    public ActionResult<ApiResult<ReferralInvitePreview>> OpenReferralInvite([FromQuery] string token)
+    {
+        var result = _invites.OpenReferralInvite(token);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
     [HttpPost("customer")]
     public async Task<ActionResult<ApiResult<RegistrationStartedResponse>>> StartCustomer(
         [FromBody] CustomerRegisterRequest request, CancellationToken ct)
     {
+        if (!string.IsNullOrWhiteSpace(request.InviteToken))
+        {
+            var opened = _invites.OpenReferralInvite(request.InviteToken);
+            if (!opened.Success || opened.Data == null)
+                return BadRequest(ApiResult<RegistrationStartedResponse>.Fail(opened.Message ?? "This registration link is invalid."));
+            request = request with { Email = opened.Data.Email, ReferralCode = opened.Data.ReferralCode };
+        }
+
         var validation = await _customerValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
             return BadRequest(ApiResult<RegistrationStartedResponse>.Fail("Validation failed.", ToErrors(validation)));

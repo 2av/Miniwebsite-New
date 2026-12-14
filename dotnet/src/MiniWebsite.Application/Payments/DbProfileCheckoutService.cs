@@ -63,7 +63,8 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
                 false,
                 SellerState,
                 BillingFromUser(payer),
-                await LoadPlansAsync(ct)));
+                await LoadPlansAsync(ct),
+                await FirstProfileIsFreeAsync(payer, 0, ct)));
         }
 
         var loaded = await LoadOwnedCardAsync(email, cardId, ct);
@@ -77,7 +78,8 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
             await IsCardPaidAsync(card.Id, ct),
             SellerState,
             BillingFrom(user, card),
-            plans));
+            plans,
+            await FirstProfileIsFreeAsync(user, card.Id, ct)));
     }
 
     public async Task<ApiResult<DbProfilePromoResultDto>> ApplyPromoAsync(DbProfilePromoRequest request, CancellationToken ct = default)
@@ -96,6 +98,11 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
 
     public async Task<ApiResult<DbProfileCheckoutResultDto>> CheckoutAsync(DbProfileCheckoutRequest request, CancellationToken ct = default)
     {
+        var payerForFree = await FindUserAsync(request.Email, ct);
+        if (payerForFree != null && await FirstProfileIsFreeAsync(payerForFree, request.CardId, ct))
+            return ApiResult<DbProfileCheckoutResultDto>.Fail(
+                "This first DB Profile is complimentary. Create it without payment.");
+
         var formError = ValidateForm(request);
         if (formError != null) return ApiResult<DbProfileCheckoutResultDto>.Fail(formError);
 
@@ -218,6 +225,37 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
             plan.PlanName,
             !gatewayReady,
             reserved?.Id));
+    }
+
+    public async Task<ApiResult<ClaimComplimentaryDbProfileResult>> ClaimComplimentaryAsync(
+        ClaimComplimentaryDbProfileRequest request, CancellationToken ct = default)
+    {
+        var user = await FindUserAsync(request.Email, ct);
+        if (user == null) return ApiResult<ClaimComplimentaryDbProfileResult>.Fail("User not found.");
+        if (!await FirstProfileIsFreeAsync(user, request.CardId, ct))
+            return ApiResult<ClaimComplimentaryDbProfileResult>.Fail("The complimentary DB Profile has already been used.");
+
+        if (request.CardId > 0)
+        {
+            var existing = await _db.Cards.FirstOrDefaultAsync(c => c.Id == request.CardId && c.UserId == user.Id, ct);
+            if (existing == null) return ApiResult<ClaimComplimentaryDbProfileResult>.Fail("DB Profile not found.");
+            ApplyComplimentary(existing, user, AppClock.Now);
+            await _db.SaveChangesAsync(ct);
+            return ApiResult<ClaimComplimentaryDbProfileResult>.Ok(new ClaimComplimentaryDbProfileResult(existing.Id));
+        }
+
+        if (string.IsNullOrWhiteSpace(request.CompName) || string.IsNullOrWhiteSpace(request.DisplayName))
+            return ApiResult<ClaimComplimentaryDbProfileResult>.Fail("Enter the business name and business URL.");
+
+        var created = await CreateProfileAsync(user, request.CompName, request.DisplayName, ct);
+        if (!created.Success || created.Data is null)
+            return ApiResult<ClaimComplimentaryDbProfileResult>.Fail(created.Message ?? "Unable to save the DB Profile.");
+
+        var now = AppClock.Now;
+        var card = created.Data;
+        ApplyComplimentary(card, user, now);
+        await _db.SaveChangesAsync(ct);
+        return ApiResult<ClaimComplimentaryDbProfileResult>.Ok(new ClaimComplimentaryDbProfileResult(card.Id));
     }
 
     public async Task<ApiResult<DbProfilePaidDto>> VerifyAsync(DbProfileVerifyRequest request, CancellationToken ct = default)
@@ -670,6 +708,40 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
         || card.FranchiseeUserId == user.Id
         || string.Equals(card.UserEmail, user.Email, StringComparison.OrdinalIgnoreCase)
         || string.Equals(card.FranchiseeEmail, user.Email, StringComparison.OrdinalIgnoreCase);
+
+    private static void ApplyComplimentary(Card card, User user, DateTime now)
+    {
+        card.ComplimentaryEnabled = "Yes";
+        card.CardStatus = "Active";
+        card.ValidityDate = OnboardingAccess.ComplimentaryDbProfileExpiry(user.AssignedRole?.Prefix, now);
+        card.UploadedDate ??= now;
+    }
+
+    /// <summary>
+    /// The first DB Profile owned by an eligible partner is not charged.
+    /// Profiles they create for someone else, and any later profile of their own, are charged.
+    /// </summary>
+    private async Task<bool> FirstProfileIsFreeAsync(User user, int cardId, CancellationToken ct)
+    {
+        if (!OnboardingAccess.GetsComplimentaryDbProfile(user.AssignedRole?.Prefix)) return false;
+
+        var owned = await _db.Cards.AsNoTracking()
+            .Where(c => c.UserId == user.Id)
+            .Select(c => new { c.Id, c.ComplimentaryEnabled })
+            .ToListAsync(ct);
+        if (owned.Any(c => string.Equals(c.ComplimentaryEnabled, "Yes", StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        var ownedIds = owned.Select(c => c.Id).ToList();
+        if (ownedIds.Count > 0 && await _db.Invoices.AsNoTracking().AnyAsync(
+                i => i.CardId != null && ownedIds.Contains(i.CardId.Value)
+                    && (i.PaymentStatus == "Success" || i.PaymentStatus == "Paid"), ct))
+            return false;
+
+        if (cardId > 0)
+            return owned.Count == 1 && owned[0].Id == cardId;
+        return owned.Count == 0;
+    }
 
     private Task<bool> IsCardPaidAsync(int cardId, CancellationToken ct) =>
         _db.Invoices.AnyAsync(i =>

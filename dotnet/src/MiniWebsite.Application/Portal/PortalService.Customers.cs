@@ -21,12 +21,16 @@ namespace MiniWebsite.Application.Portal;
 public partial class PortalService
 {
     public async Task<ApiResult<CustomerTrackerPageDto>> ListCustomersAsync(
-        string ownerEmail, string? search = null, CancellationToken ct = default)
+        string ownerEmail, string? search = null, string? list = null, CancellationToken ct = default)
     {
         var user = await FindUserAsync(ownerEmail, ct);
         if (user == null) return ApiResult<CustomerTrackerPageDto>.Fail("User not found.");
         if (!PortalMenu.Allows(user, PortalMenu.Customers))
             return ApiResult<CustomerTrackerPageDto>.Fail("You do not have access to this page.");
+
+        var referralList = string.Equals(list, "referral", StringComparison.OrdinalIgnoreCase);
+        if (referralList)
+            await ReferralCustomerStore.SyncRegisteredAsync(_db, user, ct);
 
         var role = RoleApi(user.LoginRole);
         var collaboration = user.Referral.CollaborationEnabled;
@@ -40,6 +44,10 @@ public partial class PortalService
             var q = search?.Trim() ?? "";
             var customersQuery = _db.Customers.AsNoTracking()
                 .Where(c => c.OwnerUserId == user.Id && c.OwnerRole == role);
+            if (referralList)
+                customersQuery = customersQuery.Where(c => c.Source == ReferralCustomerStore.Source);
+            else if (string.Equals(list, "business", StringComparison.OrdinalIgnoreCase))
+                customersQuery = customersQuery.Where(c => c.Source != ReferralCustomerStore.Source);
 
             if (!string.IsNullOrEmpty(q))
             {
@@ -200,7 +208,7 @@ public partial class PortalService
 
             await _db.SaveChangesAsync(ct);
 
-            var page = await ListCustomersAsync(request.OwnerEmail, null, ct);
+            var page = await ListCustomersAsync(request.OwnerEmail, null, null, ct);
             var row = page.Data?.Customers.FirstOrDefault(c =>
                 request.Id is > 0 ? c.Id == request.Id.Value : c.CustomerName == name && c.PhoneNumber == phone);
             return ApiResult<CustomerManagerRowDto>.Ok(
@@ -441,14 +449,14 @@ public partial class PortalService
     private static string? FormatDateTime(DateTime? value)
     {
         if (value is not { } d || d.Year < 2) return null;
-        return d.ToString("dd-MM-yyyy HH:mm", CultureInfo.InvariantCulture);
+        return d.ToString("dd MMM yyyy HH:mm", CultureInfo.InvariantCulture);
     }
 
     private static string? FormatDateTime(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw) || raw.StartsWith("0000", StringComparison.Ordinal)) return null;
         return DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var dt)
-            ? dt.ToString("dd-MM-yyyy HH:mm", CultureInfo.InvariantCulture)
+            ? dt.ToString("dd MMM yyyy HH:mm", CultureInfo.InvariantCulture)
             : raw;
     }
 

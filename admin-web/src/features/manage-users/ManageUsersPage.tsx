@@ -16,6 +16,7 @@ import {
 import type { ManageUserRow, ManageUsersQuery } from '@/shared/types/api'
 import { useToast } from '@/shared/ui/Toast'
 import { ApiError } from '@/shared/api/client'
+import { formatDisplayDate } from '@web-shared/formatDate'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -96,10 +97,7 @@ function formatJoined(value?: string | null) {
 }
 
 function formatDate(value?: string | null) {
-  if (!value) return '-'
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return '-'
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+  return formatDisplayDate(value)
 }
 
 function formatRupee(amount: number) {

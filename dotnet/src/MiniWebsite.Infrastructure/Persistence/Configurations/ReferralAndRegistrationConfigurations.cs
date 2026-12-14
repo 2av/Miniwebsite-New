@@ -16,6 +16,7 @@ public class RegistrationPendingConfiguration : IEntityTypeConfiguration<Registr
         builder.Property(x => x.FirstName).HasMaxLength(100).IsRequired();
         builder.Property(x => x.LastName).HasMaxLength(100).IsRequired();
         builder.Property(x => x.State).HasMaxLength(100);
+        builder.Property(x => x.District).HasMaxLength(100);
         builder.Property(x => x.PasswordHash).HasMaxLength(255).IsRequired();
         builder.Property(x => x.IssuedPassword).HasMaxLength(255);
         builder.Property(x => x.ReferrerEmail).HasMaxLength(255);

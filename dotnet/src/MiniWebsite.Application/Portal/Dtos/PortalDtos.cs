@@ -83,7 +83,10 @@ public record ReferralPageDto(
     BankDetailsDto Bank,
     IReadOnlyList<ReferredUserRowDto> ReferredUsers,
     /// <summary>Legacy simple earnings list (kept for older clients).</summary>
-    IReadOnlyList<ReferralEarningRowDto> Earnings);
+    IReadOnlyList<ReferralEarningRowDto> Earnings,
+    int SuccessfulReferrals = 0,
+    int PendingReferrals = 0,
+    decimal EligibleCommission = 0);
 
 public record SaveBankDetailsRequest(
     string Email,

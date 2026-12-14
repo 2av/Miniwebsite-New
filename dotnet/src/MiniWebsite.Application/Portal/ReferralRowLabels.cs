@@ -18,7 +18,7 @@ public static class ReferralRowLabels
             return ("Suspended", "bg-unpaid");
 
         if (expiry.HasValue && expiry.Value.Date < AppClock.Now.Date)
-            return ("Expired on " + expiry.Value.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture), "bg-secondary");
+            return ("Expired on " + expiry.Value.ToString("dd MMM yyyy", CultureInfo.InvariantCulture), "bg-secondary");
 
         return ("Active", "bg-success");
     }

@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { apiGet, apiSend, ApiError } from '@/shared/api/client'
 import { useAuthSession } from '@/shared/auth/useAuthSession'
 import { siteUrl } from '@/lib/utils'
 import { TablePagination, useClientPagination } from '@/components/table'
 import { PortalPageHeader } from '@/components/layout/PortalPageHeader'
-import { startRegistration } from '@/features/registration/api'
 import { CustomerFollowupModal } from '@/features/portal/CustomerFollowupModal'
 import { CustomerFormModal } from '@/features/portal/CustomerFormModal'
 import { CustomerShareModal } from '@/features/portal/CustomerShareModal'
@@ -32,13 +31,10 @@ import {
 
 
 export function CustomerManagerPage() {
+  const location = useLocation()
   const session = useAuthSession()
   const queryClient = useQueryClient()
   const email = session?.email
-  const isFranchise = (session?.rolePrefix || '').toUpperCase() === 'FRP' || session?.role === 'FRANCHISEE'
-  const [accountOpen, setAccountOpen] = useState(false)
-  const [accountForm, setAccountForm] = useState({ firstName: '', lastName: '', email: '', phone: '', password: '' })
-  const [accountMsg, setAccountMsg] = useState<string | null>(null)
   const [page, setPage] = useState<PageData | null>(null)
   const [search, setSearch] = useState('')
   const [searchInput, setSearchInput] = useState('')
@@ -81,14 +77,20 @@ export function CustomerManagerPage() {
   })
   const pagedFollowups = followupPager.slice(followups)
 
+  const customerList = location.pathname.endsWith('/referral')
+    ? 'referral'
+    : location.pathname.endsWith('/business')
+      ? 'business'
+      : ''
   const customersQuery = useQuery({
-    queryKey: ['portal-customers', email, search],
+    queryKey: ['portal-customers', email, search, customerList],
     enabled: Boolean(email),
     staleTime: 30_000,
     queryFn: async () => {
       const raw = await apiGet<unknown>('/api/v1/portal/customers', {
         email,
         ...(search.trim() ? { search: search.trim() } : {}),
+        ...(customerList ? { list: customerList } : {}),
       })
       return normalizePage(raw)
     },
@@ -373,7 +375,20 @@ export function CustomerManagerPage() {
 
   return (
     <>
-      <PortalPageHeader title="Customer Manager" />
+      <PortalPageHeader
+        title={
+          customerList === 'referral'
+            ? 'My Referral Customers'
+            : customerList === 'business'
+              ? 'My Business Customers'
+              : 'Customer Manager'
+        }
+        subtitle={
+          customerList === 'referral'
+            ? 'People invited from your dashboard referral email, and people who register through your referral link, appear here.'
+            : undefined
+        }
+      />
 
       {shownError ? (
         <div className="mw-alert mw-alert-danger mb-3" role="alert">
@@ -391,14 +406,11 @@ export function CustomerManagerPage() {
       <div className="card mb-4">
         <div className="card-body">
           <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
-            <button type="button" className="mw-btn mw-btn-accent" onClick={openAdd}>
-              <i className="fa fa-plus" aria-hidden /> Add Customer
-            </button>
-            {isFranchise ? (
-              <button type="button" className="mw-btn" onClick={() => setAccountOpen((open) => !open)}>
-                Create Account
+            {customerList === 'referral' ? null : (
+              <button type="button" className="mw-btn mw-btn-accent" onClick={openAdd}>
+                <i className="fa fa-plus" aria-hidden /> Add Customer
               </button>
-            ) : null}
+            )}
             <form
               id="customerTrackerSearchForm"
               className="d-flex flex-wrap align-items-center gap-2 flex-grow-1"
@@ -435,37 +447,6 @@ export function CustomerManagerPage() {
               </button>
             </form>
           </div>
-          {accountOpen && isFranchise ? (
-            <form
-              className="d-flex flex-wrap gap-2 mb-3"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (!session?.email) return
-                void (async () => {
-                  try {
-                    const me = await apiGet<Record<string, unknown>>('/api/v1/portal/me', { email: session.email })
-                    const code = String(me.referralCode ?? me.ReferralCode ?? '')
-                    const res = await startRegistration('franchisee', {
-                      ...accountForm,
-                      referralCode: code || null,
-                    })
-                    setAccountMsg(res.message || 'OTP sent. They can verify it to finish Create Account.')
-                    setAccountOpen(false)
-                  } catch (err) {
-                    setAccountMsg(err instanceof ApiError ? err.message : 'Could not start Create Account.')
-                  }
-                })()
-              }}
-            >
-              <input className="form-control" placeholder="First name" value={accountForm.firstName} onChange={(e) => setAccountForm((f) => ({ ...f, firstName: e.target.value }))} required />
-              <input className="form-control" placeholder="Last name" value={accountForm.lastName} onChange={(e) => setAccountForm((f) => ({ ...f, lastName: e.target.value }))} />
-              <input className="form-control" placeholder="Email" type="email" value={accountForm.email} onChange={(e) => setAccountForm((f) => ({ ...f, email: e.target.value }))} required />
-              <input className="form-control" placeholder="Phone" value={accountForm.phone} onChange={(e) => setAccountForm((f) => ({ ...f, phone: e.target.value }))} required />
-              <input className="form-control" placeholder="Password" type="password" value={accountForm.password} onChange={(e) => setAccountForm((f) => ({ ...f, password: e.target.value }))} required />
-              <button type="submit" className="mw-btn mw-btn-accent">Send OTP</button>
-            </form>
-          ) : null}
-          {accountMsg ? <p className="mb-3">{accountMsg}</p> : null}
 
           <div className="ManageUsers">
             <h4 className="heading">Customers: </h4>
@@ -482,7 +463,7 @@ export function CustomerManagerPage() {
                 {!page || customers.length === 0 ? (
                   <tr>
                     <td colSpan={columns.length} className="text-center">
-                      No customers found.
+                      {customerList === 'referral' ? 'No referral customers yet.' : 'No customers found.'}
                     </td>
                   </tr>
                 ) : (

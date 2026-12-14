@@ -527,7 +527,7 @@ public class AdminManageUsersService : IAdminManageUsersService
                 Csv(u.Email),
                 Csv(u.Name),
                 Csv(u.Phone),
-                Csv(u.CreatedAt.ToString("dd-MMM-yy", CultureInfo.InvariantCulture)),
+                Csv(u.CreatedAt.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)),
                 Csv(u.State),
                 Csv(u.District),
                 Csv(u.ReferralSourceDisplay),
@@ -866,8 +866,8 @@ public class AdminManageUsersService : IAdminManageUsersService
     {
         if (s.TotalAmount > 0 && s.PaidAmount >= s.TotalAmount)
         {
-            var date = s.LastPaymentDate?.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)
-                       ?? AppClock.Now.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
+            var date = s.LastPaymentDate?.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
+                       ?? AppClock.Now.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
             return "Paid on " + date;
         }
 
@@ -889,8 +889,8 @@ public class AdminManageUsersService : IAdminManageUsersService
         if (s.TotalAmount <= 0) return "Not Eligible";
         if (s.PaidAmount >= s.TotalAmount)
         {
-            var d = s.LastPaymentDate?.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)
-                    ?? AppClock.Now.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
+            var d = s.LastPaymentDate?.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
+                    ?? AppClock.Now.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
             return "Paid on " + d;
         }
         if (s.PaidAmount > 0) return "Partial Payment";
@@ -905,7 +905,7 @@ public class AdminManageUsersService : IAdminManageUsersService
         if (sale.Paid)
         {
             if (c.ValidityDate.HasValue && c.ValidityDate.Value < AppClock.Now)
-                return ("bg-secondary", "Expired on " + c.ValidityDate.Value.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture));
+                return ("bg-secondary", "Expired on " + c.ValidityDate.Value.ToString("dd MMM yyyy", CultureInfo.InvariantCulture));
             return ("bg-success", "Active");
         }
 
@@ -928,13 +928,13 @@ public class AdminManageUsersService : IAdminManageUsersService
     private static string FormatValidityDisplay(Card c, CardSale sale)
     {
         if (c.ValidityDate.HasValue)
-            return c.ValidityDate.Value.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
+            return c.ValidityDate.Value.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
 
         if (sale.Paid && sale.PaidOn.HasValue)
-            return sale.PaidOn.Value.AddYears(1).ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
+            return sale.PaidOn.Value.AddYears(1).ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
 
         if (c.UploadedDate.HasValue)
-            return c.UploadedDate.Value.AddDays(7).ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
+            return c.UploadedDate.Value.AddDays(7).ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
 
         return "-";
     }
@@ -946,7 +946,7 @@ public class AdminManageUsersService : IAdminManageUsersService
         if (sale.Paid)
         {
             if (sale.PaidOn.HasValue)
-                return "Paid on " + sale.PaidOn.Value.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
+                return "Paid on " + sale.PaidOn.Value.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
             return "Paid";
         }
         return "Pending";

@@ -486,7 +486,7 @@ public class AdminManageTeamsService : IAdminManageTeamsService
     private static string FormatDateTime(DateTime? value)
     {
         if (value is not { } d || d.Year < 2) return "-";
-        return d.ToString("dd-MM-yyyy HH:mm", CultureInfo.InvariantCulture);
+        return d.ToString("dd MMM yyyy HH:mm", CultureInfo.InvariantCulture);
     }
 
     private static string? MergeAddress(string? a1, string? ac)

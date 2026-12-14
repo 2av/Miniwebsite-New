@@ -19,10 +19,13 @@ public class OnboardingAccessTests
     };
 
     [Fact]
-    public void SbUser_payment_due_is_dashboard_only()
+    public void SbUser_keeps_only_dashboard_and_verification_until_documents_are_approved()
     {
-        var open = OnboardingAccess.OpenFeatures(RolePrefixes.ShareBizzUser, OnboardingStage.PaymentDue, null, Now);
-        Assert.Equal([PortalMenu.Dashboard], open);
+        var open = OnboardingAccess.OpenFeatures(RolePrefixes.ShareBizzUser, OnboardingStage.PaymentDue, Now, Now);
+        Assert.Equal([PortalMenu.Dashboard, PortalMenu.Verification], open);
+        Assert.DoesNotContain(
+            PortalMenu.Referral,
+            OnboardingAccess.OpenFeatures(RolePrefixes.ShareBizzUser, OnboardingStage.Features, Now, Now));
     }
 
     [Fact]
@@ -32,7 +35,7 @@ public class OnboardingAccessTests
         Assert.False(OnboardingAccess.ReferralUnlocked(RolePrefixes.ShareBizzUser, later, Now));
         Assert.DoesNotContain(
             PortalMenu.Referral,
-            OnboardingAccess.OpenFeatures(RolePrefixes.ShareBizzUser, OnboardingStage.Features, later, Now));
+            OnboardingAccess.OpenFeatures(RolePrefixes.ShareBizzUser, OnboardingStage.Approved, later, Now));
     }
 
     [Fact]
@@ -40,16 +43,22 @@ public class OnboardingAccessTests
     {
         Assert.Contains(
             PortalMenu.Referral,
-            OnboardingAccess.OpenFeatures(RolePrefixes.ShareBizzUser, OnboardingStage.Features, Now, Now));
+            OnboardingAccess.OpenFeatures(RolePrefixes.ShareBizzUser, OnboardingStage.Approved, Now, Now));
     }
 
     [Fact]
-    public void Db_profile_payment_sets_a_45_day_referral_lock()
+    public void Db_profile_payment_uses_the_configured_referral_lock()
     {
+        OnboardingAccess.UseReferralLockDays(45);
         var user = User(RolePrefixes.ShareBizzUser, OnboardingStage.PaymentDue);
         OnboardingAccess.MarkDbProfilePaid(user, Now);
         Assert.Equal(OnboardingStage.Features, user.OnboardingStage);
         Assert.Equal(Now.AddDays(45), user.ReferralEligibleAt);
+
+        OnboardingAccess.UseReferralLockDays(1);
+        user.PaidAt = Now;
+        Assert.Equal(Now.AddDays(1), OnboardingAccess.EffectiveReferralEligibleAt(user));
+        OnboardingAccess.UseReferralLockDays(45);
     }
 
     [Fact]

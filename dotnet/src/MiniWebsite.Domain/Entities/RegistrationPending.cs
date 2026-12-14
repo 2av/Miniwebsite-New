@@ -11,6 +11,7 @@ public class RegistrationPending : BaseEntity
     public required string FirstName { get; set; }
     public string LastName { get; set; } = "";
     public string? State { get; set; }
+    public string? District { get; set; }
     public required string PasswordHash { get; set; }
     /// <summary>Plain password emailed after OTP. Cleared when the pending row is consumed.</summary>
     public string? IssuedPassword { get; set; }

@@ -175,7 +175,7 @@ public class ReferralCommissionRulesTests
         }
 
         Assert.Equal(PortalMenu.TaxInvoice, AfterVerification(PortalMenu.FeaturesFor(RolePrefixes.FranchisePartner)));
-        Assert.Equal(PortalMenu.TaxInvoice, AfterVerification(PortalMenu.FeaturesFor(RolePrefixes.ShareBizzUser)));
+        Assert.Equal(PortalMenu.Referral, AfterVerification(PortalMenu.FeaturesFor(RolePrefixes.ShareBizzUser)));
 
         var duringVerification = OnboardingAccess.OpenFeatures(
             RolePrefixes.FranchisePartner, OnboardingStage.DocumentVerification, null, new DateTime(2026, 11, 27));

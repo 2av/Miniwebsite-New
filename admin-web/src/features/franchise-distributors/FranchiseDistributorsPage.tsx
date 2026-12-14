@@ -19,6 +19,7 @@ import {
 } from '@/features/manage-users/api'
 import type { BankDetails, FranchiseDistributorRow } from '@/shared/types/api'
 import { ApiError } from '@/shared/api/client'
+import { formatDisplayDate } from '@web-shared/formatDate'
 import { badgeVariantFromTone } from '@/shared/lib/badgeTone'
 import { openInvoiceById } from '@/shared/lib/invoiceDownload'
 import { FiltersButton, FiltersDrawer } from '@/shared/ui/FiltersDrawer'
@@ -63,10 +64,7 @@ import {
 import { TableSkeleton, TableSkeletonRows } from '@/components/ui/table-skeleton'
 
 function formatDate(value?: string | null) {
-  if (!value) return '-'
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return '-'
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+  return formatDisplayDate(value)
 }
 
 function cardsSearchUrl(email: string) {

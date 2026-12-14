@@ -215,7 +215,7 @@ public class AdminDashboardService : IAdminDashboardService
             || string.Equals(status, "Paid", StringComparison.OrdinalIgnoreCase))
         {
             var when = paidOn is { Year: > 1 } d ? d : AppClock.Today;
-            return "Paid on " + when.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
+            return "Paid on " + when.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
         }
 
         return "Pending";
@@ -234,7 +234,7 @@ public class AdminDashboardService : IAdminDashboardService
     }
 
     private static string FormatDay(DateTime? value) =>
-        value is { Year: > 1 } d ? d.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture) : "—";
+        value is { Year: > 1 } d ? d.ToString("dd MMM yyyy", CultureInfo.InvariantCulture) : "—";
 
     private sealed record CardSnap(
         int Id,

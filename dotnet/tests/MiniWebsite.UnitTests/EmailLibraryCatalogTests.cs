@@ -79,9 +79,11 @@ public class EmailLibraryCatalogTests
             var values = def.Variables.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .ToDictionary(name => name, name => "sample-" + name, StringComparer.OrdinalIgnoreCase);
             var subject = EmailTemplateRenderer.Apply(def.Subject, values);
-            var body = EmailTemplateRenderer.Apply(def.BodyHtml, values);
+            var body = EmailTemplateRenderer.StyleLinks(EmailTemplateRenderer.Apply(def.BodyHtml, values));
             Assert.DoesNotContain("{{", subject);
             Assert.DoesNotContain("{{", body);
+            if (body.Contains("<a", StringComparison.OrdinalIgnoreCase))
+                Assert.Contains("color:#6C2EFF;text-decoration:underline", body, StringComparison.Ordinal);
             Assert.Contains("sample-", body);
         }
     }

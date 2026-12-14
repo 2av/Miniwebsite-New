@@ -4,6 +4,7 @@ import { apiGet, apiSend } from '@/shared/api/client'
 import { useAuthSession } from '@/shared/auth/useAuthSession'
 import { TablePagination, useClientPagination } from '@/components/table'
 import { PortalPageHeader } from '@/components/layout/PortalPageHeader'
+import { BillingInvoicesSection } from '@/features/dashboard/BillingInvoicesSection'
 
 type TaxInvoiceRow = {
   invoiceId: number
@@ -145,13 +146,15 @@ export function TaxInvoicePage() {
   return (
     <>
       <PortalPageHeader
-        title="Self Invoice"
-        subtitle="Referral commission invoices for each payout period. Issued invoices cannot be edited."
+        title="Billing & Invoices"
+        subtitle="Membership invoices for each year, and referral commission invoices for each payout period. Issued invoices cannot be edited."
       />
+      {session?.email ? <BillingInvoicesSection /> : null}
       {error && <div className="alert alert-danger">{error}</div>}
       {notice && <div className="alert alert-success">{notice}</div>}
       <div className="card mb-4 sb-dash-panel">
         <div className="card-body">
+          <h3 className="h6 mb-3">Self Invoices</h3>
           <div className="table-responsive mw-table-scroll mw-table-scroll-wide mw-dashboard-table-wrap" id="dashboardTableWrap">
             <table id="ReferredUsers" className="display table mb-0" style={{ textAlign: 'center' }} aria-busy={loading || undefined}>
               <thead className="bg-secondary">

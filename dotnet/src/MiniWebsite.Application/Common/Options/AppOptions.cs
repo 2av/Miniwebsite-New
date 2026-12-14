@@ -3,6 +3,13 @@ namespace MiniWebsite.Application.Common.Options;
 public class AppOptions
 {
     public const string SectionName = "App";
+
+    /// <summary>
+    /// Days after an SBU DB Profile payment before referral features open.
+    /// Development uses <c>App:SbReferralLockDays</c> in appsettings.Development.json.
+    /// </summary>
+    public int SbReferralLockDays { get; set; } = 45;
+
     public string PublicHost { get; set; } = "sharebizz.com";
 
     /// <summary>

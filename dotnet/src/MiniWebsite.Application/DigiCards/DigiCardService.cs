@@ -157,7 +157,7 @@ public class DigiCardService : IDigiCardService
             return ApiResult<FranchiseeDashboardDto>.Fail("User is not a franchisee.");
 
         var totalCards = await _db.Cards.AsNoTracking()
-            .CountAsync(c => c.FranchiseeUserId == user.Id, ct);
+            .CountAsync(c => c.UserId == user.Id || c.FranchiseeUserId == user.Id, ct);
 
         // Same join as PHP manage-users query
         var managed = await (
@@ -212,7 +212,9 @@ public class DigiCardService : IDigiCardService
             c.DCompName,
             c.UserEmail,
             c.FUserEmail,
-            sale.Status,
+            string.Equals(c.ComplimentaryEnabled, "Yes", StringComparison.OrdinalIgnoreCase)
+                ? "Complimentary"
+                : sale.Status,
             c.DCardStatus,
             c.UploadedDate,
             sale.PaidOn,
@@ -269,14 +271,18 @@ public class DigiCardService : IDigiCardService
 
     private static string FormatValidity(Card row, CardSale sale)
     {
+        if (row.ComplimentaryEnabled.Equals("Yes", StringComparison.OrdinalIgnoreCase)
+            && row.ValidityDate is { Year: >= 2099 })
+            return "Lifetime";
+
         if (row.ValidityDate is { } v && v.Year > 1)
-            return v.ToString("dd-MM-yyyy");
+            return DisplayDate.Day(v);
 
         if (sale.Paid && sale.PaidOn is { } pay)
-            return pay.AddYears(1).ToString("dd-MM-yyyy");
+            return DisplayDate.Day(pay.AddYears(1));
 
         if (row.UploadedDate is { } up)
-            return up.AddDays(7).ToString("dd-MM-yyyy");
+            return DisplayDate.Day(up.AddDays(7));
 
         return "-";
     }

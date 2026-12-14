@@ -18,6 +18,8 @@ public interface IEmailTemplateRenderer
 public sealed class EmailTemplateRenderer : IEmailTemplateRenderer
 {
     private static readonly Regex Placeholder = new(@"\{\{\s*([a-zA-Z0-9_]+)\s*\}\}", RegexOptions.Compiled);
+    private static readonly Regex UnstyledAnchor = new(@"<a(?![^>]*\bstyle\s*=)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private const string LinkStyle = "color:#6C2EFF;text-decoration:underline";
 
     private readonly IApplicationDbContext _db;
 
@@ -38,7 +40,7 @@ public sealed class EmailTemplateRenderer : IEmailTemplateRenderer
             .FirstOrDefaultAsync(t => t.TemplateKey == key && t.IsActive, ct);
         if (tpl == null) return null;
 
-        return (Apply(tpl.Subject, variables), Apply(tpl.BodyHtml, variables));
+        return (Apply(tpl.Subject, variables), StyleLinks(Apply(tpl.BodyHtml, variables)));
     }
 
     public static string Apply(string template, IReadOnlyDictionary<string, string> variables)
@@ -56,5 +58,13 @@ public sealed class EmailTemplateRenderer : IEmailTemplateRenderer
             }
             return m.Value;
         });
+    }
+
+    /// <summary>Inline color and underline so mail clients do not paint links the same as body text.</summary>
+    public static string StyleLinks(string html)
+    {
+        if (string.IsNullOrEmpty(html) || html.IndexOf("<a", StringComparison.OrdinalIgnoreCase) < 0)
+            return html;
+        return UnstyledAnchor.Replace(html, "<a style=\"" + LinkStyle + "\"");
     }
 }

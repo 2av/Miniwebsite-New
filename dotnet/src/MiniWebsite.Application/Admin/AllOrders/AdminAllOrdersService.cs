@@ -127,7 +127,7 @@ public class AdminAllOrdersService : IAdminAllOrdersService
                 return new AllOrderRowDto(
                     inv.Id,
                     UserCodeGenerator.FormatDisplay(inv.OrderCode),
-                    inv.InvoiceDate.Year <= 1 ? "" : inv.InvoiceDate.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture),
+                    inv.InvoiceDate.Year <= 1 ? "" : inv.InvoiceDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture),
                     user == null ? "" : UserCodeGenerator.FormatDisplay(user.UserCode),
                     inv.UserEmail ?? "",
                     inv.CardId is > 0 ? inv.CardId : null,

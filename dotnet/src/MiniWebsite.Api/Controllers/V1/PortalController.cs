@@ -60,6 +60,16 @@ public class PortalController : ControllerBase
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
+    public record SendReferralInviteRequest(string Email, string ProspectEmail);
+
+    [HttpPost("referral-invite")]
+    public async Task<ActionResult<ApiResult>> ReferralInvite(
+        [FromBody] SendReferralInviteRequest request, CancellationToken ct)
+    {
+        var result = await _invites.SendCustomerReferralInviteAsync(request.Email, request.ProspectEmail, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
     [HttpGet("referral")]
     public async Task<ActionResult<ApiResult<ReferralPageDto>>> Referral([FromQuery] string email, CancellationToken ct)
     {
@@ -232,9 +242,9 @@ public class PortalController : ControllerBase
 
     [HttpGet("customers")]
     public async Task<ActionResult<ApiResult<CustomerTrackerPageDto>>> Customers(
-        [FromQuery] string email, [FromQuery] string? search, CancellationToken ct)
+        [FromQuery] string email, [FromQuery] string? search, [FromQuery] string? list, CancellationToken ct)
     {
-        var result = await _portal.ListCustomersAsync(email, search, ct);
+        var result = await _portal.ListCustomersAsync(email, search, list, ct);
         return result.Success ? Ok(result) : BadRequest(result);
     }
 

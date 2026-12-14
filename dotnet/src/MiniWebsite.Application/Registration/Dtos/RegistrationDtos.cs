@@ -8,7 +8,9 @@ public record CustomerRegisterRequest(
     string Password,
     string State,
     string? ReferralCode = null,
-    string? OfferCode = null);
+    string? OfferCode = null,
+    string? District = null,
+    string? InviteToken = null);
 
 public record FranchiseeRegisterRequest(
     string FirstName,

@@ -92,7 +92,7 @@ const ACTION_BTN =
 
 const COLUMNS = ['User ID', 'Name', 'Email', 'Mobile', 'District', 'State', 'Status', 'Created', 'Actions']
 
-function planColumns(paymentHeader: string) {
+function planColumns(paymentHeader: string, invoiceHeader = 'Product Invoice Details') {
   return [
     'User ID',
     'User Email',
@@ -109,7 +109,7 @@ function planColumns(paymentHeader: string) {
     'Date Created',
     'Expiry Date',
     'Joining Fees',
-    'Product Invoice Details',
+    invoiceHeader,
     'No. of DB',
     'Documents Status',
     'Total Referred',
@@ -124,6 +124,7 @@ function planColumns(paymentHeader: string) {
 
 const DMP_COLUMNS = planColumns('SB Payout Status')
 const SB_PAYMENT_COLUMNS = planColumns('SB Payment Status')
+const FRANCHISEE_COLUMNS = planColumns('SB Payment Status', 'Billing & Invoices')
 
 const FIELD_SALES_COLUMNS = [
   'User ID',
@@ -238,15 +239,18 @@ function SalesChannelPartnerPage({ partner }: { partner: SalesChannelPartnerType
   const [referralEmail, setReferralEmail] = useState<string | null>(null)
   const [documents, setDocuments] = useState<SalesChannelPartnerRow | null>(null)
   const isDmp = slug === 'digital-marketing-partner'
-  const isSbPayment = slug === 'print-shop-partner' || slug === 'franchisee-partner'
+  const isFranchisee = slug === 'franchisee-partner'
+  const isSbPayment = slug === 'print-shop-partner' || isFranchisee
   const isPlanTable = isDmp || isSbPayment
   const isSocial = slug === 'social-media-partner'
   const isFieldSales = slug === 'field-sales-partner'
   const isCoupon = slug === 'field-sales-team'
   const columns = isDmp
     ? DMP_COLUMNS
-    : isSbPayment
-      ? SB_PAYMENT_COLUMNS
+    : isFranchisee
+      ? FRANCHISEE_COLUMNS
+      : isSbPayment
+        ? SB_PAYMENT_COLUMNS
       : isSocial
         ? SOCIAL_COLUMNS
         : isFieldSales

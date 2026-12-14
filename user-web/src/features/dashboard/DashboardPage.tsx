@@ -5,11 +5,10 @@ import { apiGet, apiSend } from '@/shared/api/client'
 import { useAuthSession } from '@/shared/auth/useAuthSession'
 import { dashboardTitleForRole } from '@/shared/auth/session'
 import { hasPortalFeature } from '@/shared/portal/menu'
-import { assetUrl, siteUrl } from '@/lib/utils'
 import { DashboardProfileTable, type DashboardProfileRow } from '@/components/table'
 import { PortalPageHeader } from '@/components/layout/PortalPageHeader'
 import { FspSharePanel } from '@/features/portal/FspSharePanel'
-import { BillingInvoicesSection } from '@/features/dashboard/BillingInvoicesSection'
+import { ShareBizzReferralPanel } from '@/features/dashboard/ShareBizzReferralPanel'
 
 type DigiCardListItem = {
   id: number
@@ -194,9 +193,30 @@ type DashboardPayout = {
   referredEmail?: string | null
 }
 
+function normalizeCards(raw: unknown): DigiCardListItem[] {
+  const list = Array.isArray(raw) ? raw : []
+  return list.map((c) => {
+    const r = (c ?? {}) as Record<string, unknown>
+    return {
+      id: Number(pick(r, 'id', 'Id')),
+      cardSlug: pick(r, 'cardSlug', 'CardSlug') as string | null,
+      companyName: pick(r, 'companyName', 'CompanyName') as string | null,
+      paymentStatus: pick(r, 'paymentStatus', 'PaymentStatus') as string | null,
+      cardStatus: pick(r, 'cardStatus', 'CardStatus') as string | null,
+      uploadedDate: pick(r, 'uploadedDate', 'UploadedDate') as string | null,
+      paymentDate: pick(r, 'paymentDate', 'PaymentDate') as string | null,
+      validityDate: pick(r, 'validityDate', 'ValidityDate') as string | null,
+      validityDisplay: String(pick(r, 'validityDisplay', 'ValidityDisplay') ?? '-'),
+      publicUrl: String(pick(r, 'publicUrl', 'PublicUrl') ?? ''),
+      dbIdDisplay: String(pick(r, 'dbIdDisplay', 'DbIdDisplay') ?? ''),
+    }
+  })
+}
+
 type DashboardPayload = {
   customer: CustomerDashboard | null
   franchisee: FranchiseeDashboard | null
+  ownCards: DigiCardListItem[]
   mappedRoleName: string
   stage: string
   referralEligibleAt: string | null
@@ -209,6 +229,7 @@ async function loadDashboard(email: string, isFranchisee: boolean, prefix: strin
   const payload: DashboardPayload = {
     customer: null,
     franchisee: null,
+    ownCards: [],
     mappedRoleName: roleName,
     stage: '',
     referralEligibleAt: null,
@@ -219,6 +240,11 @@ async function loadDashboard(email: string, isFranchisee: boolean, prefix: strin
 
   if (isFranchisee) {
     payload.franchisee = normalizeFranchisee(await apiGet<unknown>('/api/v1/dashboard/franchisee', { email }))
+    try {
+      payload.ownCards = normalizeCards(await apiGet<unknown>('/api/v1/digi-cards', { userEmail: email }))
+    } catch {
+      payload.ownCards = []
+    }
   } else {
     payload.customer = normalizeCustomer(await apiGet<unknown>('/api/v1/dashboard/customer', { email }))
   }
@@ -283,6 +309,7 @@ export function DashboardPage() {
         : null
   const customer = loaded?.customer ?? null
   const franchisee = loaded?.franchisee ?? null
+  const ownCards = loaded?.ownCards ?? []
   const mappedRoleName = loaded?.mappedRoleName || session?.roleName || ''
   const stage = loaded?.stage ?? ''
   const referralEligibleAt = loaded?.referralEligibleAt ?? null
@@ -300,13 +327,26 @@ export function DashboardPage() {
 
   const managedUsers = franchisee?.managedUsers ?? []
   const cards = customer?.cards ?? []
-  const pageTitle = dashboardTitleForRole(mappedRoleName || session?.roleName, session?.role)
   const paymentDue = stage === 'Payment due' || stage === 'Account only'
   const isSbUser = prefix === 'SBU' || (!prefix && session?.role === 'CUSTOMER')
+  const fspUnlock = paymentDue && isFsp
+  const pageTitle = fspUnlock
+    ? 'Franchisee Partner Dashboard'
+    : dashboardTitleForRole(mappedRoleName || session?.roleName, session?.role)
   const docsOnly = (stage === 'Document verification' || stage === 'Waiting for review') && !isSbUser
   const isFieldSalesTeam = prefix === 'FST'
   const gate = { stage, referralEligibleAt }
   const showReferralBox = hasPortalFeature(prefix || (isSbUser ? 'SBU' : ''), 'referral', gate)
+  const docsApproved = stage === 'Approved' || stage === 'Ready to sell'
+  const canSeeReferralCard = Boolean(
+    customer
+      && !loading
+      && !error
+      && customer.referralCode
+      && (session?.collaborationEnabled !== true || customer.mwReferralId === 1),
+  )
+  const showShareReferral = canSeeReferralCard && showReferralBox
+  const showLockedReferral = canSeeReferralCard && isSbUser && !showReferralBox && Boolean(stage)
 
   async function acceptPayout(earningId: number) {
     if (!session?.email) return
@@ -327,6 +367,23 @@ export function DashboardPage() {
     setShopForm({ firstName: '', lastName: '', email: '', phone: '' })
   }
   const franchiseeRows = toFranchiseeProfileRows(managedUsers)
+  const dbProfileIds = new Set<number>()
+  for (const card of ownCards) {
+    if (card.id > 0) dbProfileIds.add(card.id)
+  }
+  for (const user of managedUsers) {
+    if (user.cardDbId != null && user.cardDbId > 0) dbProfileIds.add(user.cardDbId)
+  }
+  const dbProfileCount = Math.max(dbProfileIds.size, franchisee?.totalCardsCreated ?? 0)
+  const ownRows = toCustomerProfileRows(ownCards, {
+    email: session?.email ?? '',
+    role: '',
+    referralCode: '',
+    influencer: 'NO',
+    userName: session?.name ?? '',
+    phone: '',
+    cards: ownCards,
+  })
   const customerRows = customer ? toCustomerProfileRows(cards, customer, session?.name) : []
 
   return (
@@ -334,28 +391,109 @@ export function DashboardPage() {
         <PortalPageHeader
           title={pageTitle}
           subtitle={
-            isFranchisee
-              ? 'Track the DB Profiles you created and the users you manage.'
-              : 'Manage your DB Profiles, payments, and sharing from one place.'
+            fspUnlock
+              ? 'Welcome to ShareBizz. Complete your plan payment to get started.'
+              : isFranchisee
+                ? 'Track the DB Profiles you created and the users you manage.'
+                : 'Manage your DB Profiles, payments, and sharing from one place.'
           }
         />
 
         {error && <div className="alert alert-danger">{error}</div>}
 
-        {session?.email ? <BillingInvoicesSection /> : null}
+        {!loading && !error && paymentDue && isSbUser && (
+          <section className="sbu-unlock">
+            <div className="sbu-unlock-hero">
+              <h2>Create Your ShareBizz Digital Business Profile</h2>
+              <p>Pay the profile creation fees to get your business online and unlock all ShareBizz features.</p>
+              <div className="sbu-unlock-benefits">
+                <div className="sbu-unlock-benefits-head">
+                  <span className="sbu-unlock-shop" aria-hidden="true">
+                    <i className="fa fa-building" />
+                  </span>
+                  <strong>Your Digital Business Profile helps you:</strong>
+                </div>
+                <ul>
+                  <li><i className="fa fa-check" aria-hidden="true" /> Showcase your products/services</li>
+                  <li><i className="fa fa-check" aria-hidden="true" /> Get customer enquiries</li>
+                  <li><i className="fa fa-check" aria-hidden="true" /> Grow your business online</li>
+                </ul>
+              </div>
+              <Link to="/website/business-name?new=1" className="sbu-unlock-pay">
+                <i className="fa fa-plus" aria-hidden="true" />
+                Create DB Profile &amp; Pay Now
+              </Link>
+              <p className="sbu-unlock-note">
+                <i className="fa fa-shield" aria-hidden="true" />
+                Secure payment · Access unlocks after successful payment
+              </p>
+            </div>
+            <div className="sbu-unlock-grid">
+              {[
+                { icon: 'fa-id-card', label: 'Business Profile Page' },
+                { icon: 'fa-users', label: 'Customer Management' },
+                { icon: 'fa-share-alt', label: 'QR Code & Easy Sharing' },
+                { icon: 'fa-line-chart', label: 'Analytics & Growth Tools' },
+              ].map((item) => (
+                <div key={item.label} className="sbu-unlock-tile" aria-disabled="true">
+                  <span className="sbu-unlock-tile-icon" aria-hidden="true">
+                    <i className={`fa ${item.icon}`} />
+                  </span>
+                  <span>{item.label}</span>
+                  <i className="fa fa-lock" aria-hidden="true" />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
-        {!loading && !error && paymentDue && (
+        {!loading && !error && fspUnlock && (
+          <section className="sbu-unlock">
+            <div className="sbu-unlock-hero">
+              <h2>Activate your Franchisee Partner Plan</h2>
+              <p>Pay your Franchisee Partner Plan Fees to continue and unlock your partner dashboard.</p>
+              <div className="sbu-unlock-gift">
+                <span className="sbu-unlock-shop" aria-hidden="true">
+                  <i className="fa fa-gift" />
+                </span>
+                <p>
+                  You&apos;ll also receive a complimentary ShareBizz Digital Business Profile with{' '}
+                  <em>lifetime validity</em>, along with access to your Franchisee Partner features.
+                </p>
+              </div>
+              <Link to="/payment/membership" className="sbu-unlock-pay">
+                <i className="fa fa-credit-card" aria-hidden="true" />
+                Pay Franchisee Partner Plan Fees
+              </Link>
+              <p className="sbu-unlock-note">
+                <i className="fa fa-shield" aria-hidden="true" />
+                Secure payment · Access unlocks after successful payment
+              </p>
+            </div>
+            <div className="sbu-unlock-grid is-three">
+              {[
+                { icon: 'fa-laptop', label: 'Lifetime Digital Business Profile' },
+                { icon: 'fa-users', label: 'Partner Customer Management' },
+                { icon: 'fa-bar-chart', label: 'Referral & Sales Tools' },
+              ].map((item) => (
+                <div key={item.label} className="sbu-unlock-tile" aria-disabled="true">
+                  <span className="sbu-unlock-tile-icon" aria-hidden="true">
+                    <i className={`fa ${item.icon}`} />
+                  </span>
+                  <span>{item.label}</span>
+                  <i className="fa fa-lock" aria-hidden="true" />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {!loading && !error && paymentDue && !isSbUser && !isFsp && (
           <div className="card mb-4 sb-dash-panel">
-            <div className="card-body">
-              {isSbUser ? (
-                <Link to="/website/business-name?new=1" className="sb-btn-primary">
-                  Create DB Profile
-                </Link>
-              ) : (
-                <Link to="/payment/membership" className="sb-btn-primary">
-                  Pay {feeLabel}
-                </Link>
-              )}
+            <div className="card-body flex justify-center">
+              <Link to="/payment/membership" className="sb-btn-primary">
+                Pay {feeLabel}
+              </Link>
             </div>
           </div>
         )}
@@ -435,12 +573,23 @@ export function DashboardPage() {
                       <div className="content">
                         <p>DB Profiles</p>
                         <h4 className="marginbottom5">
-                          {loading || !franchisee ? <span className="mw-skel mw-skel-count" /> : franchisee.totalCardsCreated}
+                          {loading || !franchisee ? <span className="mw-skel mw-skel-count" /> : dbProfileCount}
                         </h4>
                       </div>
                     </div>
                   </div>
                 </div>
+              </div>
+
+              <div className="mb-4">
+                <DashboardProfileTable
+                  title="DB Profile"
+                  rows={ownRows}
+                  resetKey={`${session?.email ?? ''}-own`}
+                  emptyMessage="No DB Profiles found. Create your first one!"
+                  hideAccountColumns
+                  loading={loading}
+                />
               </div>
 
               <DashboardProfileTable
@@ -460,10 +609,10 @@ export function DashboardPage() {
               <div className="CustomerDashboard-head">
                 <div className="mw-dash-card-grid">
                   <div className="card_area top_section">
-                    <Link to="/website/business-name?new=1">
-                      <div className="card">
+                    {isSbUser && stage && !docsApproved ? (
+                      <div className="card" aria-disabled="true" title="Unlocks after document verification is approved.">
                         <div className="img mw-dash-card-icon mw-dash-card-icon--blue" aria-hidden="true">
-                          <i className="fa-solid fa-pen-to-square" />
+                          <i className="fa fa-lock" />
                         </div>
                         <div className="content">
                           <p>
@@ -473,7 +622,22 @@ export function DashboardPage() {
                           </p>
                         </div>
                       </div>
-                    </Link>
+                    ) : (
+                      <Link to="/website/business-name?new=1">
+                        <div className="card">
+                          <div className="img mw-dash-card-icon mw-dash-card-icon--blue" aria-hidden="true">
+                            <i className="fa-solid fa-pen-to-square" />
+                          </div>
+                          <div className="content">
+                            <p>
+                              Create New
+                              <br />
+                              DB Profile
+                            </p>
+                          </div>
+                        </div>
+                      </Link>
+                    )}
                   </div>
                 </div>
               </div>
@@ -486,107 +650,25 @@ export function DashboardPage() {
                 loading={loading}
               />
 
-              <br />
-              <br />
-              {/* Same gate as PHP: show unless collaboration is on without mw_referral_id */}
-              {customer && showReferralBox && (session?.collaborationEnabled !== true || customer.mwReferralId === 1) && customer.referralCode ? (
-                <>
-                  <div className="referral-id">ShareBizz Referral ID</div>
-                  <div className="referral-container">
-                    <div className="referral-box col-md-6">
-                      <p id="regular_link_value">
-                        {siteUrl(`registration/customer?ref=${encodeURIComponent(customer.referralCode)}`)}
-                      </p>
-                      <button
-                        type="button"
-                        className="copy-btn"
-                        onClick={() => {
-                          const el = document.getElementById('regular_link_value')
-                          if (el?.textContent) void navigator.clipboard.writeText(el.textContent)
-                        }}
-                      >
-                        COPY LINK
-                      </button>
-                    </div>
-                    <div className="referral-box col-md-6">
-                      <p id="regular_code_value">{customer.referralCode}</p>
-                      <button
-                        type="button"
-                        className="copy-btn"
-                        onClick={() => {
-                          void navigator.clipboard.writeText(customer.referralCode)
-                        }}
-                      >
-                        COPY CODE
-                      </button>
-                    </div>
-                  </div>
-                  <div className="social-icons">
-                    <p>Refer ShareBizz</p>
-                    <ul>
-                      {(() => {
-                        const refUrl = siteUrl(
-                          `registration/customer?ref=${encodeURIComponent(customer.referralCode)}`,
-                        )
-                        const msg = `🚀 Grow Your Business with ShareBizz\n\n👇 Create Your ShareBizz Today\n\n${refUrl}\n\n🌐 www.sharebizz.com`
-                        return (
-                          <>
-                            <li>
-                              <a
-                                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                <img src={assetUrl('images/whatsapp.png')} alt="" />
-                              </a>
-                            </li>
-                            <li>
-                              <a
-                                href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(refUrl)}`}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                <img src={assetUrl('images/facebook.png')} alt="" />
-                              </a>
-                            </li>
-                            <li>
-                              <a
-                                href={`https://www.instagram.com/share?url=${encodeURIComponent(refUrl)}`}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                <img src={assetUrl('images/instagram.png')} alt="" />
-                              </a>
-                            </li>
-                            <li>
-                              <a
-                                href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`Join using my referral link: ${refUrl}`)}&url=${encodeURIComponent(refUrl)}`}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                <img src={assetUrl('images/twitter.png')} alt="" />
-                              </a>
-                            </li>
-                            <li>
-                              <a
-                                href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(refUrl)}`}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                <img src={assetUrl('images/linkedin.png')} alt="" />
-                              </a>
-                            </li>
-                          </>
-                        )
-                      })()}
-                    </ul>
-                  </div>
-                  {isFsp && session?.email ? <FspSharePanel email={session.email} /> : null}
-                </>
-              ) : null}
             </div>
           </div>
         )}
+
+        {(showShareReferral || showLockedReferral) && customer?.referralCode ? (
+          <>
+            <ShareBizzReferralPanel
+              email={session?.email ?? customer.email}
+              referralCode={customer.referralCode}
+              locked={showLockedReferral}
+              lockReason={
+                docsApproved
+                  ? 'Referral opens after the waiting period for this account.'
+                  : 'Unlocks after document verification is approved.'
+              }
+            />
+            {showShareReferral && isFsp && session?.email ? <FspSharePanel email={session.email} /> : null}
+          </>
+        ) : null}
     </div>
   )
 }

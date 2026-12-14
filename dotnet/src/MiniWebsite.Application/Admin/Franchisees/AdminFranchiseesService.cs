@@ -283,8 +283,8 @@ public class AdminFranchiseesService : IAdminFranchiseesService
         if (string.Equals(inv.PaymentStatus, "Success", StringComparison.OrdinalIgnoreCase))
         {
             var paidOn = inv.InvoiceDate.HasValue && inv.InvoiceDate.Value.Year > 1
-                ? inv.InvoiceDate.Value.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)
-                : AppClock.Now.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
+                ? inv.InvoiceDate.Value.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
+                : AppClock.Now.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
             return ("Paid", "ok", paidOn);
         }
 
@@ -296,7 +296,7 @@ public class AdminFranchiseesService : IAdminFranchiseesService
         "submitted" => "Ready to Verify",
         "approved" => "Approved",
         "rejected" => "Not Approved",
-        _ => "Not Uploaded"
+        _ => status
     };
 
     private static string MapDocumentTone(string status) => status.Trim().ToLowerInvariant() switch

@@ -48,7 +48,7 @@ public partial class PayoutAcceptanceService
         var user = await FindAsync(email, ct);
         if (user == null) return ApiResult<IReadOnlyList<CommissionInvoiceRowDto>>.Fail("User not found.");
         if (!PortalMenu.Allows(user, PortalMenu.TaxInvoice))
-            return ApiResult<IReadOnlyList<CommissionInvoiceRowDto>>.Fail("Self Invoice opens after document verification.");
+            return ApiResult<IReadOnlyList<CommissionInvoiceRowDto>>.Fail("Billing & Invoices opens after document verification.");
 
         await EnsureDueAsync(user.Id, ct);
         var invoices = await _db.Invoices.AsNoTracking()

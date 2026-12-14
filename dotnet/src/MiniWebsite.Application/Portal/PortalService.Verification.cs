@@ -304,7 +304,7 @@ public partial class PortalService
             });
 
             await _db.SaveChangesAsync(ct);
-            await NotifyDocumentsReceivedAsync(user, entity, now, hasGst, ct);
+            await NotifyDocumentsReceivedAsync(user, ct);
         }
         catch (Exception ex)
         {

@@ -126,7 +126,7 @@ public class AdminManageCardsService : IAdminManageCardsService
             var orderAmount = inv.HasInvoice ? inv.TotalAmount : null;
             var paymentStatus = paid ? "Success" : rejected ? "Rejected" : inv.HasInvoice ? "Pending" : "Created";
             var paymentLabel = paid
-                ? "Paid on " + (paidOn ?? c.CreatedAt ?? AppClock.Now).ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)
+                ? "Paid on " + (paidOn ?? c.CreatedAt ?? AppClock.Now).ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
                 : rejected ? "Rejected" : "Pending";
 
             rows.Add(new ManageCardRowDto(
@@ -261,7 +261,7 @@ public class AdminManageCardsService : IAdminManageCardsService
             return ("Suspended", "danger");
 
         if (expiry.HasValue && expiry.Value.Date < AppClock.Now.Date)
-            return ("Expired on " + expiry.Value.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture), "neutral");
+            return ("Expired on " + expiry.Value.ToString("dd MMM yyyy", CultureInfo.InvariantCulture), "neutral");
 
         return ("Active", "ok");
     }
@@ -274,7 +274,7 @@ public class AdminManageCardsService : IAdminManageCardsService
     }
 
     private static string FormatDay(DateTime? value) =>
-        value.HasValue ? value.Value.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture) : "";
+        value.HasValue ? value.Value.ToString("dd MMM yyyy", CultureInfo.InvariantCulture) : "";
 
     private static bool IsPaid(string? status) =>
         string.Equals(status, "Success", StringComparison.OrdinalIgnoreCase)
@@ -299,7 +299,7 @@ public class AdminManageCardsService : IAdminManageCardsService
             if (!c.UploadedDate.HasValue) return ("-", "neutral");
             var end = c.UploadedDate.Value.AddDays(7);
             var expired = end < AppClock.Now || statusText == "Inactive";
-            return (end.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture), expired ? "danger" : "ok");
+            return (end.ToString("dd MMM yyyy", CultureInfo.InvariantCulture), expired ? "danger" : "ok");
         }
 
         if (statusText.StartsWith("Active", StringComparison.OrdinalIgnoreCase) || statusText == "Active")
@@ -307,28 +307,28 @@ public class AdminManageCardsService : IAdminManageCardsService
             if (c.ValidityDate.HasValue)
             {
                 var expired = c.ValidityDate.Value < AppClock.Now;
-                return (c.ValidityDate.Value.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture),
+                return (c.ValidityDate.Value.ToString("dd MMM yyyy", CultureInfo.InvariantCulture),
                     expired ? "danger" : "ok");
             }
 
             if (string.Equals(c.ComplimentaryEnabled, "Yes", StringComparison.OrdinalIgnoreCase) && c.UploadedDate.HasValue)
             {
                 var end = c.UploadedDate.Value.AddYears(1);
-                return (end.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture),
+                return (end.ToString("dd MMM yyyy", CultureInfo.InvariantCulture),
                     end < AppClock.Now ? "danger" : "ok");
             }
 
             if (paidOn.HasValue)
             {
                 var end = paidOn.Value.AddYears(1);
-                return (end.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture),
+                return (end.ToString("dd MMM yyyy", CultureInfo.InvariantCulture),
                     end < AppClock.Now ? "danger" : "ok");
             }
 
             if (c.UploadedDate.HasValue)
             {
                 var end = c.UploadedDate.Value.AddYears(1);
-                return (end.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture),
+                return (end.ToString("dd MMM yyyy", CultureInfo.InvariantCulture),
                     end < AppClock.Now ? "danger" : "ok");
             }
         }

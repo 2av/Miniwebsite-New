@@ -15,6 +15,7 @@ import {
 import { resetPassword } from '@/features/manage-users/api'
 import type { FranchiseeRow } from '@/shared/types/api'
 import { ApiError } from '@/shared/api/client'
+import { formatDisplayDate } from '@web-shared/formatDate'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -45,10 +46,7 @@ import { FiltersButton, FiltersDrawer } from '@/shared/ui/FiltersDrawer'
 import { useToast } from '@/shared/ui/Toast'
 
 function formatDate(value?: string | null) {
-  if (!value) return '-'
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return '-'
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+  return formatDisplayDate(value)
 }
 
 function shareUrl(url: string) {

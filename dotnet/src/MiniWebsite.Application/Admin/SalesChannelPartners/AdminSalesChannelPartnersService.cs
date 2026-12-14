@@ -418,6 +418,51 @@ public class AdminSalesChannelPartnersService : IAdminSalesChannelPartnersServic
                 .Select(i => new { i.Id, i.OriginalAmount, i.PromoDiscount, i.PromoCode, i.PaymentStatus, i.PaymentDate, i.InvoiceDate })
                 .ToListAsync(ct);
         var invoiceById = invoices.ToDictionary(i => i.Id);
+        var paidPlanInvoices = await _db.Invoices.AsNoTracking()
+            .Where(i => i.UserId != null && userIds.Contains(i.UserId.Value) && i.CardId == null
+                && (i.PaymentStatus == "Success" || i.PaymentStatus == "Paid"))
+            .OrderByDescending(i => i.Id)
+            .Select(i => new
+            {
+                UserId = i.UserId!.Value,
+                i.Id,
+                i.PaymentType,
+                i.ServiceName,
+                i.ReferenceNumber,
+                i.PaymentDate,
+                i.InvoiceDate,
+                i.OriginalAmount,
+                i.SubTotal,
+                i.PromoDiscount,
+                i.PromoCode,
+                i.PlanName,
+            })
+            .ToListAsync(ct);
+        var paidPlanByUser = new Dictionary<int, (int Id, DateTime PaidOn, decimal Fee, decimal Promo, string? Coupon, string? PlanName)>();
+        foreach (var row in paidPlanInvoices)
+        {
+            if (paidPlanByUser.ContainsKey(row.UserId)) continue;
+            if (!IsMembershipInvoice(row.PaymentType, row.ServiceName, row.ReferenceNumber)) continue;
+            var fee = row.SubTotal > 0 ? row.SubTotal : row.OriginalAmount;
+            paidPlanByUser[row.UserId] = (
+                row.Id,
+                row.PaymentDate ?? row.InvoiceDate,
+                fee,
+                row.PromoDiscount,
+                row.PromoCode,
+                row.PlanName);
+        }
+
+        var planMonths = await _db.PricingPlans.AsNoTracking()
+            .Select(p => new { p.PlanName, p.ValidityMonths })
+            .ToListAsync(ct);
+        var monthsByPlan = new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var plan in planMonths)
+        {
+            if (!string.IsNullOrWhiteSpace(plan.PlanName))
+                monthsByPlan.TryAdd(plan.PlanName.Trim(), plan.ValidityMonths);
+        }
+
         var ownedInvoices = await _db.Invoices.AsNoTracking()
             .Where(i => i.UserId != null && userIds.Contains(i.UserId.Value))
             .Select(i => new { UserId = i.UserId!.Value, i.Id })
@@ -483,7 +528,7 @@ public class AdminSalesChannelPartnersService : IAdminSalesChannelPartnersServic
                 fees = deal.Fees;
                 invoiceId = deal.InvoiceId;
                 planStatus = deal.Expiry is { Year: > 1 } planExpiry && planExpiry.Date < AppClock.Today
-                    ? "Expired on " + planExpiry.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)
+                    ? "Expired on " + planExpiry.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
                     : "Active";
                 if (deal.InvoiceId is int id && invoiceById.TryGetValue(id, out var invoice))
                 {
@@ -495,8 +540,36 @@ public class AdminSalesChannelPartnersService : IAdminSalesChannelPartnersServic
                     else if (IsPaid(invoice.PaymentStatus))
                     {
                         var paidOn = invoice.PaymentDate ?? invoice.InvoiceDate;
-                        payment = "Paid on " + paidOn.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
+                        payment = "Paid on " + paidOn.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
                     }
+                }
+            }
+
+            if (!payment.StartsWith("Paid", StringComparison.OrdinalIgnoreCase)
+                && !payment.Equals("Rejected", StringComparison.OrdinalIgnoreCase)
+                && paidPlanByUser.TryGetValue(user.Id, out var paidPlan))
+            {
+                invoiceId = paidPlan.Id;
+                fees = paidPlan.Fee;
+                promo = paidPlan.Promo;
+                coupon = paidPlan.Coupon ?? "";
+                payment = "Paid on " + paidPlan.PaidOn.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
+                dateCreated = FormatDay(paidPlan.PaidOn);
+                int? validityMonths = null;
+                if (!string.IsNullOrWhiteSpace(paidPlan.PlanName))
+                    monthsByPlan.TryGetValue(paidPlan.PlanName.Trim(), out validityMonths);
+                if (validityMonths is > 0)
+                {
+                    var planExpiry = paidPlan.PaidOn.Date.AddMonths(validityMonths.Value);
+                    expiry = FormatDay(planExpiry);
+                    planStatus = planExpiry.Date < AppClock.Today
+                        ? "Expired on " + planExpiry.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
+                        : "Active";
+                }
+                else
+                {
+                    expiry = "Lifetime";
+                    planStatus = "Active";
                 }
             }
 
@@ -586,8 +659,29 @@ public class AdminSalesChannelPartnersService : IAdminSalesChannelPartnersServic
     private static bool IsPaid(string? status) =>
         status != null && status.Trim().ToLowerInvariant() is "success" or "paid";
 
+    /// <summary>Membership checkout stores the plan payment on the invoice, not on a joining deal.</summary>
+    private static bool IsMembershipInvoice(string? paymentType, string? serviceName, string? reference)
+    {
+        var type = (paymentType ?? "").Trim();
+        if (type.Equals(PlanCommissionValues.CategoryMembership, StringComparison.OrdinalIgnoreCase)
+            || type.Equals(PlanCommissionValues.CategoryFranchise, StringComparison.OrdinalIgnoreCase)
+            || type.Equals("franchisee", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (reference != null && reference.StartsWith("FRAN", StringComparison.OrdinalIgnoreCase))
+            return true;
+        return (serviceName ?? "").Trim() is "Franchisee Partner Plan Fees"
+            or "Digital Marketing Partner Plan Fees"
+            or "Field Sales Partner Plan Fees"
+            or "Print Shop Partner Plan Fees"
+            or "Membership Plan Fees"
+            or "Franchisee Registration Fees"
+            or "Franchisee Registration"
+            or "DM Membership fees"
+            or "Membership fees";
+    }
+
     private static string FormatDay(DateTime? value) =>
-        value is { Year: > 1 } date ? date.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture) : "";
+        value is { Year: > 1 } date ? date.ToString("dd MMM yyyy", CultureInfo.InvariantCulture) : "";
 
     private static string FormatMoney(decimal amount, bool decimals)
     {
@@ -610,7 +704,7 @@ public class AdminSalesChannelPartnersService : IAdminSalesChannelPartnersServic
     {
         var status = (u.Status ?? "ACTIVE").ToUpperInvariant();
         var extra = facts ?? PartnerRowFacts.Empty;
-        var joined = u.CreatedAt.Year < 2 ? "" : u.CreatedAt.ToString("dd-MMM-yy", CultureInfo.InvariantCulture);
+        var joined = u.CreatedAt.Year < 2 ? "" : u.CreatedAt.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
         return new SalesChannelPartnerRowDto(
             u.Id,
             UserCodeGenerator.FormatDisplay(u.UserCode),
@@ -731,8 +825,8 @@ public class AdminSalesChannelPartnersService : IAdminSalesChannelPartnersServic
     {
         if (earned > 0 && paid >= earned)
         {
-            var date = paidOn?.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)
-                       ?? AppClock.Now.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
+            var date = paidOn?.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
+                       ?? AppClock.Now.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
             return "Paid on " + date;
         }
 

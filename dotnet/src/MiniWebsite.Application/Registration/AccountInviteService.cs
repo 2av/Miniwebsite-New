@@ -16,12 +16,17 @@ public interface IAccountInviteService
 {
     Task<ApiResult> SendPartnerInviteAsync(string email, string rolePrefix, int? invitedByUserId, CancellationToken ct = default);
     Task<ApiResult> SendFranchiseRegistrationLinkAsync(string email, string name, CancellationToken ct = default);
+    Task<ApiResult> SendCustomerReferralInviteAsync(string referrerEmail, string prospectEmail, CancellationToken ct = default);
+    string SealReferralInvite(string email, string referralCode);
+    ApiResult<ReferralInvitePreview> OpenReferralInvite(string token);
     Task<ApiResult<PartnerInvitePreview>> PreviewAsync(string token, CancellationToken ct = default);
     Task<ApiResult> CompleteAsync(CompletePartnerInviteRequest request, CancellationToken ct = default);
     Task<ApiResult> RegisterPrintShopAsync(RegisterPrintShopRequest request, CancellationToken ct = default);
 }
 
 public record PartnerInvitePreview(string Email, string RolePrefix, string RoleName, string? ReferralCode);
+
+public record ReferralInvitePreview(string Email, string ReferralCode);
 
 public record CompletePartnerInviteRequest(
     string Token,
@@ -30,7 +35,8 @@ public record CompletePartnerInviteRequest(
     string Phone,
     string Password,
     string? State = null,
-    string? ReferralCode = null);
+    string? ReferralCode = null,
+    string? District = null);
 
 public record RegisterPrintShopRequest(
     string OwnerEmail,
@@ -46,19 +52,22 @@ public class AccountInviteService : IAccountInviteService
     private readonly ILibraryEmailSender _mail;
     private readonly IReferralEarningLookup _earnings;
     private readonly AppOptions _app;
+    private readonly JwtOptions _jwt;
 
     public AccountInviteService(
         IApplicationDbContext db,
         IPasswordHasher passwords,
         ILibraryEmailSender mail,
         IReferralEarningLookup earnings,
-        IOptions<AppOptions> app)
+        IOptions<AppOptions> app,
+        IOptions<JwtOptions> jwt)
     {
         _db = db;
         _passwords = passwords;
         _mail = mail;
         _earnings = earnings;
         _app = app.Value;
+        _jwt = jwt.Value;
     }
 
     public async Task<ApiResult> SendPartnerInviteAsync(
@@ -157,6 +166,66 @@ public class AccountInviteService : IAccountInviteService
         return ApiResult.Ok("Registration link sent to " + email + ". They will verify with email OTP.");
     }
 
+    public async Task<ApiResult> SendCustomerReferralInviteAsync(
+        string referrerEmail, string prospectEmail, CancellationToken ct = default)
+    {
+        referrerEmail = (referrerEmail ?? "").Trim().ToLowerInvariant();
+        prospectEmail = (prospectEmail ?? "").Trim().ToLowerInvariant();
+        if (referrerEmail.Length == 0) return ApiResult.Fail("Email is required.");
+        if (prospectEmail.Length == 0 || prospectEmail.Length > 255
+            || !prospectEmail.Contains('@') || prospectEmail.StartsWith('@') || prospectEmail.EndsWith('@'))
+            return ApiResult.Fail("Enter a valid email address.");
+
+        var referrer = await _db.Users.Include(u => u.AssignedRole)
+            .FirstOrDefaultAsync(u => u.Email.ToLower() == referrerEmail, ct);
+        if (referrer == null) return ApiResult.Fail("User not found.");
+        if (!OnboardingAccess.Allows(
+                referrer.AssignedRole?.Prefix,
+                referrer.OnboardingStage,
+                OnboardingAccess.EffectiveReferralEligibleAt(referrer),
+                PortalMenu.Referral,
+                AppClock.Now))
+            return ApiResult.Fail("Referral is not open for this account yet.");
+
+        var code = (referrer.Referral.ReferralCode ?? "").Trim();
+        if (code.Length == 0) return ApiResult.Fail("Your referral code is not ready yet.");
+        if (string.Equals(referrer.Email, prospectEmail, StringComparison.OrdinalIgnoreCase))
+            return ApiResult.Fail("Enter the prospect's email address.");
+        if (await _db.Users.AnyAsync(u => u.Email.ToLower() == prospectEmail, ct))
+            return ApiResult.Fail("This email address is already registered.");
+
+        var link = _app.SiteBaseUrl.TrimEnd('/')
+            + "/registration?ref=" + Uri.EscapeDataString(code)
+            + "&invite=" + Uri.EscapeDataString(SealReferralInvite(prospectEmail, code));
+        try
+        {
+            await _mail.SendAsync(EmailLibraryCatalog.RegistrationInvitation, prospectEmail, new Dictionary<string, string?>
+            {
+                ["user_type"] = "ShareBizz User",
+                ["registration_link"] = link,
+                ["invitation_context"] = EmailLibraryMessages.Paragraph(
+                    "A ShareBizz user invited you to create a Digital Business Profile. Open the link above to register."),
+            }, ct: ct);
+        }
+        catch
+        {
+            return ApiResult.Fail("The invitation could not be emailed.");
+        }
+
+        await ReferralCustomerStore.EnsureAsync(_db, referrer, prospectEmail, null, null, ct);
+        return ApiResult.Ok("Invitation sent to " + prospectEmail + ".");
+    }
+
+    public string SealReferralInvite(string email, string referralCode) =>
+        ReferralInviteSeal.Protect(email, referralCode, _jwt.Key);
+
+    public ApiResult<ReferralInvitePreview> OpenReferralInvite(string token)
+    {
+        if (!ReferralInviteSeal.TryOpen(token, _jwt.Key, out var email, out var code))
+            return ApiResult<ReferralInvitePreview>.Fail("This registration link is invalid.");
+        return ApiResult<ReferralInvitePreview>.Ok(new ReferralInvitePreview(email, code));
+    }
+
     public async Task<ApiResult<PartnerInvitePreview>> PreviewAsync(string token, CancellationToken ct = default)
     {
         var invite = await FindAsync(token, ct);
@@ -178,11 +247,13 @@ public class AccountInviteService : IAccountInviteService
         var last = (request.LastName ?? "").Trim();
         var phone = (request.Phone ?? "").Trim();
         var state = (request.State ?? "").Trim();
+        var district = (request.District ?? "").Trim();
         var password = request.Password ?? "";
         if (first.Length == 0) return ApiResult.Fail("First name is required.");
         if (phone.Length != 10 || phone.Any(c => !char.IsDigit(c)))
             return ApiResult.Fail("Valid 10-digit mobile number is required.");
         if (state.Length == 0) return ApiResult.Fail("Please select a valid State.");
+        if (district.Length == 0 || district.Length > 100) return ApiResult.Fail("District is required.");
         if (password.Length < 6) return ApiResult.Fail("Password must be at least 6 characters long.");
         if (await _db.Users.AnyAsync(u => u.Email.ToLower() == invite.Email, ct))
             return ApiResult.Fail("This email address is already registered.");
@@ -195,7 +266,7 @@ public class AccountInviteService : IAccountInviteService
             Phone = phone,
             FirstName = first,
             LastName = last,
-            Address = new UserAddress { State = state },
+            Address = new UserAddress { State = state, District = district },
             Password = _passwords.Hash(password),
             Status = "ACTIVE",
             OnboardingStage = OnboardingAccess.PaysMembership(invite.RolePrefix)

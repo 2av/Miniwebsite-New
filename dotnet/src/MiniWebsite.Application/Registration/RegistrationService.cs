@@ -55,7 +55,7 @@ public class RegistrationService : IRegistrationService
     }
 
     public Task<ApiResult<RegistrationStartedResponse>> StartCustomerAsync(CustomerRegisterRequest request, string? clientIp, CancellationToken ct = default) =>
-        StartAsync(RoleCustomer, request.FirstName, request.LastName, request.Email, request.Phone, request.Password, request.State, request.ReferralCode, ct, request.OfferCode);
+        StartAsync(RoleCustomer, request.FirstName, request.LastName, request.Email, request.Phone, request.Password, request.State, request.ReferralCode, ct, request.OfferCode, request.District);
 
     public Task<ApiResult<RegistrationStartedResponse>> StartFranchiseeAsync(FranchiseeRegisterRequest request, CancellationToken ct = default) =>
         StartAsync(RoleFranchisee, request.FirstName, request.LastName, request.Email, request.Phone, request.Password, state: null, request.ReferralCode, ct);
@@ -85,7 +85,7 @@ public class RegistrationService : IRegistrationService
             Phone = pending.Phone,
             FirstName = pending.FirstName,
             LastName = pending.LastName,
-            Address = new UserAddress { State = pending.State },
+            Address = new UserAddress { State = pending.State, District = pending.District },
             Password = hash,
             Ip = clientIp,
             Status = "ACTIVE",
@@ -133,6 +133,13 @@ public class RegistrationService : IRegistrationService
                 IsCollaboration = "NO"
             });
             await _db.SaveChangesAsync(ct);
+            if (referrerId is int ownerId)
+            {
+                var owner = await _db.Users.FirstOrDefaultAsync(u => u.Id == ownerId, ct);
+                if (owner != null)
+                    await ReferralCustomerStore.EnsureAsync(
+                        _db, owner, pending.Email, $"{pending.FirstName} {pending.LastName}".Trim(), pending.Phone, ct);
+            }
         }
 
         await _mail.TrySendAsync(EmailLibraryCatalog.RegistrationWelcome, pending.Email, new Dictionary<string, string?>
@@ -234,13 +241,17 @@ public class RegistrationService : IRegistrationService
 
     private async Task<ApiResult<RegistrationStartedResponse>> StartAsync(
         string role, string firstName, string? lastName, string email, string phone, string password, string? state, string? referralCode, CancellationToken ct,
-        string? offerCode = null)
+        string? offerCode = null, string? district = null)
     {
         email = email.Trim().ToLowerInvariant();
         phone = phone.Trim();
         firstName = firstName.Trim();
         lastName = (lastName ?? "").Trim();
         var name = $"{firstName} {lastName}".Trim();
+
+        district = string.IsNullOrWhiteSpace(district) ? null : district.Trim();
+        if (role == RoleCustomer && (district == null || district.Length > 100))
+            return ApiResult<RegistrationStartedResponse>.Fail("District is required.");
 
         var uniqueness = await EnsureUniqueAsync(email, phone, ct);
         if (uniqueness != null)
@@ -277,6 +288,7 @@ public class RegistrationService : IRegistrationService
             FirstName = firstName,
             LastName = lastName,
             State = state,
+            District = district,
             PasswordHash = hash,
             IssuedPassword = password,
             ReferrerEmail = referrerEmail,

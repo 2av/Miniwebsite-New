@@ -430,7 +430,6 @@ public class DocumentReviewService : IDocumentReviewService
             await _mail.TrySendAsync(EmailLibraryCatalog.DocumentsVerified, user.Email, new Dictionary<string, string?>
             {
                 ["first_name"] = firstName,
-                ["reference_id"] = row.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["approval_date"] = EmailLibraryMessages.Date(now),
                 ["dashboard_link"] = link,
             }, ct: ct);
@@ -452,7 +451,6 @@ public class DocumentReviewService : IDocumentReviewService
             ["reason"] = remarks,
             ["required_correction"] = remarks,
             ["dashboard_link"] = link,
-            ["reference_id"] = row.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
         }, ct: ct);
     }
 }

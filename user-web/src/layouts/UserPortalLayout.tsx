@@ -12,6 +12,7 @@ import {
   normalizeRolePrefix,
   type OnboardingGate,
   type PortalFlags,
+  type PortalMenuItem,
   type WebsiteNavItem,
 } from '@/shared/portal/menu'
 import { usePortalStyles } from '@/shared/site/usePortalStyles'
@@ -30,6 +31,12 @@ function resolveProfileSrc(pathOrUrl?: string | null) {
   if (/^https?:\/\//i.test(v)) return v
   // DB stores "assets/upload/profile_image/…"; served from media host (CDN / live site)
   return mediaUrl(v.replace(/^\//, ''))
+}
+
+function navChildActive(url: string, pathname: string) {
+  const pathPart = url.split('?')[0]
+  const path = pathPart.startsWith('/') ? pathPart : `/${pathPart}`
+  return pathname === path || pathname.startsWith(`${path}/`)
 }
 
 function navIconClass(icon: string) {
@@ -102,6 +109,7 @@ export function UserPortalLayout() {
   const [gate, setGate] = useState<OnboardingGate>({})
   const [notices, setNotices] = useState<{ id: number; title: string; message: string }[]>([])
   const [accessReady, setAccessReady] = useState(() => Boolean(normalizeRolePrefix(session?.rolePrefix)))
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
 
   const inWebsiteBuilder = location.pathname.startsWith('/website')
 
@@ -238,6 +246,23 @@ export function UserPortalLayout() {
     () => getPortalMenu(rolePrefix || session?.rolePrefix, gate),
     [rolePrefix, session?.rolePrefix, gate],
   )
+  const businessCustomersUrl = portalMenu
+    .find((item) => item.id === 'customers')
+    ?.children?.find((child) => child.id === 'business-customers')?.url
+
+  useEffect(() => {
+    setOpenGroups((prev) => {
+      let changed = false
+      const next = { ...prev }
+      for (const item of portalMenu) {
+        if (!item.children?.some((child) => navChildActive(child.url, location.pathname))) continue
+        if (next[item.id]) continue
+        next[item.id] = true
+        changed = true
+      }
+      return changed ? next : prev
+    })
+  }, [location.pathname, portalMenu])
 
   const creatingProfile = searchParams.get('new') === '1'
   const profilePaymentDue = gate.stage === 'Payment due' || gate.stage === 'Account only'
@@ -362,23 +387,62 @@ export function UserPortalLayout() {
     if (window.innerWidth < 992) document.body.classList.add('sb-sidenav-toggled')
   }
 
-  const renderPortalNavItem = (item: { id: string; label: string; icon: string; url: string }) => (
-    <NavLink
-      key={item.id}
-      to={item.url}
-      className={() => {
-        const on = isActivePath(item.url)
-        return `nav-link collapsed group mw-portal-nav-link${on ? ' active mw-nav-link-active' : ''}`
-      }}
-      onClick={closeMobileNav}
-    >
-      <div className="sb-nav-link-icon mw-portal-nav-icon-wrap">
-        <i className={`fa fa-${navIconClass(item.icon)} mw-nav-icon`} aria-hidden />
-      </div>
-        <span className="flex-1 truncate">{item.label}</span>
-        <i className="fa fa-angle-right sb-nav-chevron" aria-hidden />
+  const renderPortalNavItem = (item: PortalMenuItem, nested = false) => {
+    if (item.children?.length && !item.locked) {
+      const open = openGroups[item.id] ?? item.children.some((child) => navChildActive(child.url, location.pathname))
+      return (
+        <div key={item.id} className="mw-nav-group">
+          <button
+            type="button"
+            className="nav-link collapsed group mw-portal-nav-link mw-nav-parent"
+            aria-expanded={open}
+            onClick={() => setOpenGroups((prev) => ({ ...prev, [item.id]: !open }))}
+          >
+            <div className="sb-nav-link-icon mw-portal-nav-icon-wrap">
+              <i className={`fa fa-${navIconClass(item.icon)} mw-nav-icon`} aria-hidden />
+            </div>
+            <span className="flex-1 truncate">{item.label}</span>
+            <i className={`fa ${open ? 'fa-angle-down' : 'fa-angle-right'} sb-nav-chevron`} aria-hidden />
+          </button>
+          {open ? <div className="mw-nav-sub">{item.children.map((child) => renderPortalNavItem(child, true))}</div> : null}
+        </div>
+      )
+    }
+    const active = nested ? navChildActive(item.url, location.pathname) : !item.locked && isActivePath(item.url)
+    const linkClass = `nav-link collapsed group mw-portal-nav-link${active ? ' active mw-nav-link-active' : ''}${
+      item.locked ? ' opacity-50' : ''
+    }`
+    const inner = (
+      <>
+        <div className={`sb-nav-link-icon mw-portal-nav-icon-wrap${item.locked ? ' bg-slate-50' : ''}`}>
+          <i className={`fa fa-${navIconClass(item.icon)} mw-nav-icon`} aria-hidden />
+        </div>
+        <span className={`flex-1 truncate${item.locked ? ' text-slate-400' : ''}`}>{item.label}</span>
+        {item.locked ? (
+          <i className="fa fa-lock text-slate-400 text-xs shrink-0" aria-hidden />
+        ) : nested ? null : (
+          <i className="fa fa-angle-right sb-nav-chevron" aria-hidden />
+        )}
+      </>
+    )
+    if (item.locked) {
+      return (
+        <span
+          key={item.id}
+          className={linkClass}
+          aria-disabled="true"
+          title={item.lockTitle || 'Pay so that all the features will get unlocked'}
+        >
+          {inner}
+        </span>
+      )
+    }
+    return (
+      <NavLink key={item.id} to={item.url} className={() => linkClass} onClick={closeMobileNav}>
+        {inner}
       </NavLink>
-  )
+    )
+  }
 
   const renderWebsiteNavItem = (item: WebsiteNavItem) => {
     const on = !item.locked && isActivePath(item.url)
@@ -619,7 +683,7 @@ export function UserPortalLayout() {
                   websiteMenu.map(renderWebsiteNavItem)
                 ) : (
                   <>
-                    {portalMenu.map(renderPortalNavItem)}
+                    {portalMenu.map((item) => renderPortalNavItem(item))}
                     {(rolePrefix === 'FRP' || (!rolePrefix && session?.role === 'FRANCHISEE')) ? (
                       <div className="mw-sidebar-invoice">
                         {franchiseInvoiceAvailable && session.email ? (
@@ -652,12 +716,16 @@ export function UserPortalLayout() {
         <div id="layoutSidenav_content">
           <main className="Dashboard mw-page">
             <div className="container-fluid customer_content_area">
-              <PortalPageGate
-                ready={accessReady}
-                prefix={rolePrefix || session?.rolePrefix}
-                pathname={location.pathname}
-                gate={gate}
-              />
+              {location.pathname === '/customer-manager' && businessCustomersUrl ? (
+                <Navigate to={businessCustomersUrl} replace />
+              ) : (
+                <PortalPageGate
+                  ready={accessReady}
+                  prefix={rolePrefix || session?.rolePrefix}
+                  pathname={location.pathname}
+                  gate={gate}
+                />
+              )}
             </div>
           </main>
           <footer className="mw-portal-footer py-4 mt-auto" role="contentinfo">
@@ -670,6 +738,7 @@ export function UserPortalLayout() {
                   <Link to="/docs">Help Center</Link>
                   <Link to="/terms-conditions">Terms</Link>
                   <Link to="/privacy-policy">Privacy</Link>
+                  <Link to="/refund-cancellation-renewal-policy">Refunds</Link>
                 </div>
               </div>
             </div>

@@ -28,7 +28,7 @@ public class ReferralRowLabelsTests
     {
         var expiry = AppClock.Today.AddDays(-1);
         var (text, css) = ReferralRowLabels.DbProfileStatus(5, "Active", expiry);
-        Assert.Equal("Expired on " + expiry.ToString("dd-MM-yyyy"), text);
+        Assert.Equal("Expired on " + DisplayDate.Day(expiry), text);
         Assert.Equal("bg-secondary", css);
         Assert.Equal("bg-secondary", ReferralRowLabels.StatusClass(text));
     }

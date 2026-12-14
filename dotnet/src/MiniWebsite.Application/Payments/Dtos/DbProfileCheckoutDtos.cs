@@ -30,7 +30,12 @@ public record DbProfileCheckoutPageDto(
     bool AlreadyPaid,
     string SellerState,
     DbProfileBillingDto Billing,
-    IReadOnlyList<DbProfilePlanDto> Plans);
+    IReadOnlyList<DbProfilePlanDto> Plans,
+    bool ComplimentaryFirst = false);
+
+public record ClaimComplimentaryDbProfileRequest(string Email, string? CompName, string? DisplayName, int CardId = 0);
+
+public record ClaimComplimentaryDbProfileResult(int CardId);
 
 public record DbProfileQuoteDto(
     decimal OriginalPrice,

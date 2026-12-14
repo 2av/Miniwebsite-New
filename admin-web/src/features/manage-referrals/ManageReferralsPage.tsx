@@ -16,6 +16,7 @@ import {
 import { fetchDashboardDetails, upsertBankDetails } from '@/features/manage-users/api'
 import type { ManageReferralRow } from '@/shared/types/api'
 import { ApiError } from '@/shared/api/client'
+import { formatDisplayDate } from '@web-shared/formatDate'
 import { badgeVariantFromTone } from '@/shared/lib/badgeTone'
 import { FiltersButton, FiltersDrawer } from '@/shared/ui/FiltersDrawer'
 import { useToast } from '@/shared/ui/Toast'
@@ -50,10 +51,7 @@ import { TableSkeleton, TableSkeletonRows } from '@/components/ui/table-skeleton
 import { Textarea } from '@/components/ui/textarea'
 
 function formatDate(value?: string | null) {
-  if (!value) return '-'
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return '-'
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+  return formatDisplayDate(value)
 }
 
 function formatMoney(n: number) {

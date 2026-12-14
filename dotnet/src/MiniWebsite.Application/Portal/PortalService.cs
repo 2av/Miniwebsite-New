@@ -114,7 +114,7 @@ public partial class PortalService : IPortalService
             user.AssignedRole?.RoleName,
             user.AssignedRole?.Prefix,
             user.OnboardingStage,
-            user.ReferralEligibleAt,
+            OnboardingAccess.EffectiveReferralEligibleAt(user),
             user.OnboardingStage == OnboardingStage.ReadyToSell
                 && OnboardingAccess.PaysMembership(user.AssignedRole?.Prefix),
             OnboardingAccess.PaysMembership(user.AssignedRole?.Prefix)
@@ -243,12 +243,12 @@ public partial class PortalService : IPortalService
     private static (string ContentType, string Title) PartnerAgreementFor(string? prefix) =>
         (prefix ?? "").Trim().ToUpperInvariant() switch
         {
-            RolePrefixes.FranchisePartner => ("franchisee_agreement", "ShareBizz Franchise Partner Agreement"),
-            RolePrefixes.DigitalMarketingPartner => ("franchisee_agreement", "ShareBizz Digital Marketing Partner Agreement"),
-            RolePrefixes.PrintShopPartner => ("franchisee_agreement", "ShareBizz Print Shop Partner Agreement"),
-            RolePrefixes.SocialMediaPartner => ("franchisee_agreement", "ShareBizz Social Media Partner Agreement"),
-            RolePrefixes.FieldSalesPartner => ("franchisee_agreement", "ShareBizz Field Sales Partner Agreement"),
-            RolePrefixes.FieldSalesTeam => ("franchisee_agreement", "ShareBizz Field Sales Partner Agreement"),
+            RolePrefixes.ShareBizzUser => ("sales_channel_sbu", "SBU Agreement"),
+            RolePrefixes.FieldSalesPartner or RolePrefixes.FieldSalesTeam => ("franchisee_distributer", "FSP Agreement"),
+            RolePrefixes.SocialMediaPartner => ("sales_channel_smp", "SMP Agreement"),
+            RolePrefixes.PrintShopPartner => ("sales_channel_psp", "PSP Agreement"),
+            RolePrefixes.DigitalMarketingPartner => ("sales_channel_dmp", "DMP Agreement"),
+            RolePrefixes.FranchisePartner => ("franchisee_agreement", "FRP Agreement"),
             _ => ("franchisee_agreement", "ShareBizz Partner Agreement"),
         };
 
@@ -308,8 +308,9 @@ public partial class PortalService : IPortalService
     {
         var prefix = user.AssignedRole?.Prefix;
         if (!string.Equals(prefix, RolePrefixes.ShareBizzUser, StringComparison.OrdinalIgnoreCase)) return;
-        if (user.ReferralUnlockNotifiedAt != null || user.ReferralEligibleAt == null) return;
-        if (!OnboardingAccess.ReferralUnlocked(prefix, user.ReferralEligibleAt, AppClock.Now)) return;
+        var eligibleAt = OnboardingAccess.EffectiveReferralEligibleAt(user);
+        if (user.ReferralUnlockNotifiedAt != null || eligibleAt == null) return;
+        if (!OnboardingAccess.ReferralUnlocked(prefix, eligibleAt, AppClock.Now)) return;
 
         var sent = await _mail.TrySendAsync(EmailLibraryCatalog.ReferralActivation, user.Email, new Dictionary<string, string?>
         {
@@ -324,20 +325,10 @@ public partial class PortalService : IPortalService
         await _db.SaveChangesAsync(ct);
     }
 
-    private async Task NotifyDocumentsReceivedAsync(
-        User user, FranchiseVerification row, DateTime submittedAt, bool hasGst, CancellationToken ct)
+    private async Task NotifyDocumentsReceivedAsync(User user, CancellationToken ct)
     {
-        var names = new List<string> { "PAN", "Aadhaar (front)", "Aadhaar (back)", "Agreement" };
-        if (hasGst) names.Add("GST certificate");
-        names.Add("Bank and UPI details");
-        var list = string.Join("<br>", names.Select(System.Net.WebUtility.HtmlEncode));
         await _mail.TrySendAsync(EmailLibraryCatalog.DocumentsReceived, user.Email, new Dictionary<string, string?>
         {
-            ["first_name"] = string.IsNullOrWhiteSpace(user.FirstName) ? "there" : user.FirstName,
-            ["document_list"] = list,
-            ["submission_date"] = EmailLibraryMessages.Date(submittedAt),
-            ["reference_id"] = row.Id.ToString(CultureInfo.InvariantCulture),
-            ["verification_status"] = "Submitted for Verification",
             ["dashboard_link"] = _mail.Page("verification"),
         }, ct: ct);
     }
@@ -538,14 +529,14 @@ public partial class PortalService : IPortalService
     private static string? FormatDate(DateTime? value)
     {
         if (value is not { } d || d.Year < 2) return null;
-        return d.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
+        return d.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
     }
 
     private static string? FormatDate(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw) || raw.StartsWith("0000", StringComparison.Ordinal)) return null;
         return DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var dt)
-            ? dt.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)
+            ? dt.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
             : raw;
     }
 
@@ -585,6 +576,7 @@ public partial class PortalService : IPortalService
         public string? DPaymentDate { get; set; }
         public string? FUserEmail { get; set; }
         public string OrderDescription { get; set; } = "";
+        public bool CustomerPaid { get; set; }
         public string CommissionStatus { get; set; } = "Not Eligible";
         public decimal PayableAmount { get; set; }
         public int? PartnerInvoiceId { get; set; }

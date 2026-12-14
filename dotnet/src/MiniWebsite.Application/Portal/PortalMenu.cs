@@ -20,7 +20,7 @@ public static class PortalMenu
     public const string IdCard = "id-card";
 
     private static readonly string[] ShareBizzUser =
-        [Dashboard, Referral, Customers, Verification, TaxInvoice, Marketing];
+        [Dashboard, Verification, Referral, Customers, TaxInvoice, Marketing];
 
     /// <summary>ShareBizz Profile User — additional items are not assigned yet.</summary>
     private static readonly string[] ProfileUser = [Dashboard];
@@ -54,7 +54,7 @@ public static class PortalMenu
         OnboardingAccess.Allows(
             user.AssignedRole?.Prefix,
             user.OnboardingStage,
-            user.ReferralEligibleAt,
+            OnboardingAccess.EffectiveReferralEligibleAt(user),
             feature,
             AppClock.Now);
 

@@ -30,9 +30,6 @@ const RegisterPage = lazy(() =>
 const RegistrationSuccessPage = lazy(() =>
   import('@/features/registration/RegistrationSuccessPage').then((m) => ({ default: m.RegistrationSuccessPage })),
 )
-const RegistrationHubPage = lazy(() =>
-  import('@/features/registration/RegistrationHubPage').then((m) => ({ default: m.RegistrationHubPage })),
-)
 const CmsContentPage = lazy(() =>
   import('@/features/content/CmsContentPage').then((m) => ({ default: m.CmsContentPage })),
 )
@@ -117,7 +114,7 @@ const PublicCardPage = lazy(() =>
   import('@/features/public-card/PublicCardPage').then((m) => ({ default: m.PublicCardPage })),
 )
 
-function PartnerInviteRedirect() {
+function CustomerRegistrationRedirect() {
   const { search } = useLocation()
   return <Navigate to={`/registration/customer${search}`} replace />
 }
@@ -135,6 +132,21 @@ function DocsSlugPage() {
 function InvoiceDetailRoute() {
   const { id } = useParams()
   return <InvoiceDetailPage invoiceId={Number(id || 0)} />
+}
+
+const PARTNER_AGREEMENT_TYPE: Record<string, string> = {
+  dmp: 'sales_channel_dmp',
+  psp: 'sales_channel_psp',
+  smp: 'sales_channel_smp',
+  fsp: 'franchisee_distributer',
+  frp: 'franchisee_agreement',
+}
+
+function PartnerAgreementPage() {
+  const { code } = useParams()
+  const contentType = PARTNER_AGREEMENT_TYPE[(code || '').toLowerCase()]
+  if (!contentType) return <Navigate to="/" replace />
+  return <CmsContentPage contentType={contentType} />
 }
 
 export function AppRouter() {
@@ -168,15 +180,20 @@ export function AppRouter() {
         <Route path="login/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="logout" element={<LogoutPage />} />
 
-        <Route path="registration" element={<RegistrationHubPage />} />
+        <Route path="registration" element={<CustomerRegistrationRedirect />} />
         <Route path="registration/customer" element={<RegisterPage kind="customer" />} />
         <Route path="registration/customer/success" element={<RegistrationSuccessPage />} />
         <Route path="registration/franchisee" element={<RegisterPage kind="franchisee" />} />
-        <Route path="registration/partner" element={<PartnerInviteRedirect />} />
+        <Route path="registration/partner" element={<CustomerRegistrationRedirect />} />
         <Route path="registration/franchisee/success" element={<RegistrationSuccessPage />} />
 
         <Route path="privacy-policy" element={<CmsContentPage contentType="privacy_policy" />} />
+        <Route
+          path="refund-cancellation-renewal-policy"
+          element={<CmsContentPage contentType="refund_cancellation_renewal_policy" />}
+        />
         <Route path="terms-conditions" element={<CmsContentPage contentType="terms_conditions" />} />
+        <Route path="partner-agreement/:code" element={<PartnerAgreementPage />} />
         <Route
           path="franchise-agreement"
           element={
@@ -219,6 +236,8 @@ export function AppRouter() {
           <Route path="id-card" element={<IdCardPage />} />
           <Route path="idcard" element={<Navigate to="/id-card" replace />} />
           <Route path="customer-manager" element={<CustomerManagerPage />} />
+          <Route path="customer-manager/business" element={<CustomerManagerPage />} />
+          <Route path="customer-manager/referral" element={<CustomerManagerPage />} />
           <Route path="customer-tracker" element={<CustomerTrackerRedirectPage />} />
           <Route path="grow-with-mw" element={<GrowWithMwPage />} />
 

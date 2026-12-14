@@ -12,6 +12,7 @@ import {
   verifyRegistrationOtp,
   type RegistrationKind,
 } from '@/features/registration/api'
+import { DISTRICTS_BY_STATE } from '@/features/registration/indianDistricts'
 
 type Props = { kind: RegistrationKind }
 
@@ -23,7 +24,9 @@ export function RegisterPage({ kind }: Props) {
   const offerFromUrl = params.get('offer') || ''
   const [offerDiscount, setOfferDiscount] = useState<number | null>(null)
   const token = params.get('token') || ''
-  const emailLocked = token.length > 0
+  const invite = params.get('invite') || ''
+  const emailFromUrl = invite ? '' : (params.get('email') ?? '')
+  const emailLocked = token.length > 0 || invite.length > 0 || emailFromUrl.length > 0
 
   const meta = useMemo(
     () =>
@@ -50,9 +53,11 @@ export function RegisterPage({ kind }: Props) {
   const [step, setStep] = useState<'form' | 'otp'>('form')
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
-  const [email, setEmail] = useState(params.get('email') ?? '')
+  const [email, setEmail] = useState(emailFromUrl)
   const [phone, setPhone] = useState('')
   const [state, setState] = useState('')
+  const [district, setDistrict] = useState('')
+  const arrivedByLink = Boolean(refFromUrl || token || offerFromUrl)
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [referralCode, setReferralCode] = useState(refFromUrl)
@@ -60,7 +65,9 @@ export function RegisterPage({ kind }: Props) {
   const [errors, setErrors] = useState<string[]>([])
   const [info, setInfo] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [inviteReady, setInviteReady] = useState(!emailLocked)
+  const [resending, setResending] = useState(false)
+  const [resendIn, setResendIn] = useState(0)
+  const [inviteReady, setInviteReady] = useState(!token && !invite)
 
   useEffect(() => {
     if (!token) return
@@ -80,6 +87,26 @@ export function RegisterPage({ kind }: Props) {
       cancelled = true
     }
   }, [token])
+
+  useEffect(() => {
+    if (!invite) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        const raw = await apiGet<Record<string, unknown>>('/api/v1/registration/referral-invite', { token: invite })
+        if (cancelled) return
+        setEmail(String(raw.email ?? raw.Email ?? ''))
+        const code = String(raw.referralCode ?? raw.ReferralCode ?? '')
+        if (code) setReferralCode(code)
+        setInviteReady(true)
+      } catch (e) {
+        if (!cancelled) setErrors([e instanceof Error ? e.message : 'This registration link is not valid.'])
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [invite])
 
   useEffect(() => {
     if (!offerFromUrl) return
@@ -109,6 +136,9 @@ export function RegisterPage({ kind }: Props) {
     if (kind === 'customer' && !INDIAN_STATES.includes(state as (typeof INDIAN_STATES)[number])) {
       errs.push('Please select a valid State.')
     }
+    if (kind === 'customer' && !(DISTRICTS_BY_STATE[state] ?? []).includes(district)) {
+      errs.push('Please select a valid District.')
+    }
     if (password.length < 6) errs.push('Password must be at least 6 characters long.')
     if (errs.length) {
       setErrors(errs)
@@ -126,6 +156,7 @@ export function RegisterPage({ kind }: Props) {
           phone: phone.trim(),
           password,
           state,
+          district: district.trim(),
           referralCode: referralCode.trim() || null,
         })
         sessionStorage.setItem(
@@ -143,10 +174,16 @@ export function RegisterPage({ kind }: Props) {
         password,
         referralCode: referralCode.trim() || null,
         offerCode: offerFromUrl || null,
+        inviteToken: invite || null,
       }
-      if (kind === 'customer') body.state = state
+      if (kind === 'customer') {
+        body.state = state
+        body.district = district.trim()
+      }
       const res = await startRegistration(kind, body)
       setInfo(res.message || 'OTP has been sent to your email.')
+      setOtp('')
+      setResendIn(60)
       setStep('otp')
     } catch (err) {
       setErrors([err instanceof ApiError ? err.message : 'Registration failed.'])
@@ -195,16 +232,25 @@ export function RegisterPage({ kind }: Props) {
     }
   }
 
+  useEffect(() => {
+    if (resendIn <= 0) return
+    const timer = window.setTimeout(() => setResendIn((seconds) => seconds - 1), 1000)
+    return () => window.clearTimeout(timer)
+  }, [resendIn])
+
   async function onResend() {
+    if (resending || resendIn > 0) return
     setErrors([])
-    setBusy(true)
+    setResending(true)
     try {
       const res = await resendRegistrationOtp(kind, email.trim())
+      setOtp('')
+      setResendIn(60)
       setInfo(res.message || 'OTP resent.')
     } catch (err) {
       setErrors([err instanceof ApiError ? err.message : 'Could not resend OTP.'])
     } finally {
-      setBusy(false)
+      setResending(false)
     }
   }
 
@@ -235,8 +281,14 @@ export function RegisterPage({ kind }: Props) {
               />
             </div>
             <input type="submit" className="btn btn-login" value={busy ? 'VERIFYING...' : 'VERIFY OTP'} disabled={busy} />
-            <button type="button" className="btn btn-login" style={{ marginTop: 10 }} onClick={() => void onResend()} disabled={busy}>
-              Resend OTP
+            <button
+              type="button"
+              className="btn btn-login"
+              style={{ marginTop: 10 }}
+              onClick={() => void onResend()}
+              disabled={resending || resendIn > 0}
+            >
+              {resending ? 'Sending...' : resendIn > 0 ? `Resend OTP in ${resendIn}s` : 'Resend OTP'}
             </button>
           </form>
         ) : (
@@ -264,7 +316,9 @@ export function RegisterPage({ kind }: Props) {
                 className="form-control"
                 placeholder="Email*"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  if (!emailLocked) setEmail(e.target.value)
+                }}
                 readOnly={emailLocked}
                 disabled={emailLocked}
                 required
@@ -273,20 +327,46 @@ export function RegisterPage({ kind }: Props) {
             <div className="mb-3">
               <input
                 type="tel"
+                inputMode="numeric"
                 className="form-control"
                 placeholder="Mobile Number*"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                maxLength={10}
                 required
               />
             </div>
             {kind === 'customer' && (
-              <div className="mb-3">
-                <select className="form-control" value={state} onChange={(e) => setState(e.target.value)} required>
+              <div className="mb-3" style={{ display: 'flex', gap: 10 }}>
+                <select
+                  className="form-control"
+                  style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }}
+                  value={state}
+                  onChange={(e) => {
+                    setState(e.target.value)
+                    setDistrict('')
+                  }}
+                  required
+                >
                   <option value="">Select State*</option>
                   {INDIAN_STATES.map((s) => (
                     <option key={s} value={s}>
                       {s}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="form-control"
+                  style={{ flex: '1 1 0', minWidth: 0, width: 'auto' }}
+                  value={district}
+                  onChange={(e) => setDistrict(e.target.value)}
+                  disabled={!state}
+                  required
+                >
+                  <option value="">Select District*</option>
+                  {(DISTRICTS_BY_STATE[state] ?? []).map((name) => (
+                    <option key={name} value={name}>
+                      {name}
                     </option>
                   ))}
                 </select>
@@ -312,19 +392,21 @@ export function RegisterPage({ kind }: Props) {
                 </button>
               </div>
             </div>
-            <div className="mb-3">
-              <input
-                type="text"
-                className="form-control"
-                placeholder="Referral Code (Optional)"
-                value={referralCode}
-                onChange={(e) => {
-                  if (!emailLocked) setReferralCode(e.target.value)
-                }}
-                readOnly={emailLocked || Boolean(refFromUrl)}
-                disabled={emailLocked}
-              />
-            </div>
+            {kind !== 'customer' || arrivedByLink ? (
+              <div className="mb-3">
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="Referral Code (Optional)"
+                  value={referralCode}
+                  onChange={(e) => {
+                    if (!emailLocked) setReferralCode(e.target.value)
+                  }}
+                  readOnly={emailLocked || Boolean(refFromUrl)}
+                  disabled={emailLocked}
+                />
+              </div>
+            ) : null}
             <input
               type="submit"
               className="btn btn-login"

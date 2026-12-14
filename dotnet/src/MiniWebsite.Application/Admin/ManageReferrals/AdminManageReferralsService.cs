@@ -167,7 +167,7 @@ public class AdminManageReferralsService : IAdminManageReferralsService
             {
                 var paidOn = e.PaymentDate ?? (pay.Paid > 0 ? pay.Last : (DateTime?)null);
                 sbStatus = paidOn.HasValue
-                    ? "Paid on " + paidOn.Value.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)
+                    ? "Paid on " + paidOn.Value.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
                     : "Paid";
                 sbTone = "ok";
             }
@@ -328,7 +328,7 @@ public class AdminManageReferralsService : IAdminManageReferralsService
             {
                 userPayTone = "ok";
                 userPayLabel = sale.PaidOn is { } d
-                    ? "Paid on " + d.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)
+                    ? "Paid on " + d.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
                     : "Paid";
             }
             else

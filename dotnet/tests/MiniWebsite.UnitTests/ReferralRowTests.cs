@@ -94,6 +94,7 @@ public class ReferralRowTests
         Assert.Equal("Success", paid.DPaymentStatus);
         Assert.Equal("Website (Gold)", paid.OrderDescription);
         Assert.Equal("Eligible", paid.CommissionStatus);
+        Assert.True(paid.CustomerPaid);
         Assert.Equal("Pending", paid.SbPayoutStatus);
         Assert.Equal(1180m, paid.PayableAmount);
         Assert.Equal(9, paid.PartnerInvoiceId);
@@ -104,6 +105,7 @@ public class ReferralRowTests
         Assert.Null(blocked.UserName);
         Assert.Equal("", blocked.OrderDescription);
         Assert.Equal("Rejected", blocked.CommissionStatus);
+        Assert.False(blocked.CustomerPaid);
         Assert.Equal("Rejected", blocked.SbPayoutStatus);
         Assert.Equal(59m, blocked.PayableAmount);
         Assert.Equal(9, blocked.PartnerInvoiceId);

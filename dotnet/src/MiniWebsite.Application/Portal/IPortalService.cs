@@ -37,7 +37,7 @@ public interface IPortalService
         long contentLength,
         CancellationToken ct = default);
     Task<ProfileImageContent?> OpenProfileImageAsync(string email, CancellationToken ct = default);
-    Task<ApiResult<CustomerTrackerPageDto>> ListCustomersAsync(string ownerEmail, string? search = null, CancellationToken ct = default);
+    Task<ApiResult<CustomerTrackerPageDto>> ListCustomersAsync(string ownerEmail, string? search = null, string? list = null, CancellationToken ct = default);
     Task<ApiResult<CustomerManagerRowDto>> SaveCustomerAsync(SaveCustomerRequest request, CancellationToken ct = default);
     Task<ApiResult> DeleteCustomerAsync(string ownerEmail, int id, CancellationToken ct = default);
     Task<ApiResult<IReadOnlyList<CustomerFollowupRowDto>>> ListFollowupsAsync(string ownerEmail, int customerId, CancellationToken ct = default);
