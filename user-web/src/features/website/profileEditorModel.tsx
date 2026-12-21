@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { ApiError } from '@/shared/api/client'
-import { pickVal, websiteApi } from '@/features/website/websiteApi'
+import { pickVal } from '@/features/website/websiteApi'
+import { ProfileSteps } from '@/features/website/profileEditorUi'
+import { DesignSettings } from '@/features/website/editorDialogs/DesignSettings'
 import {
   type CompanyForm,
   type OwnedGallery,
@@ -22,6 +24,7 @@ export const COMPANY_KEYS = [
   'address',
   'address2',
   'city',
+  'district',
   'state',
   'pincode',
   'country',
@@ -123,6 +126,7 @@ export function readService(raw: Record<string, unknown>): OwnedService {
     productName: field(raw, 'productName'),
     productDescription: field(raw, 'productDescription'),
     productImage: field(raw, 'productImage'),
+    imageUrl: field(raw, 'productImageUrl'),
     productCategory: intOrNull(raw.productCategory ?? raw.ProductCategory),
     categorySource: field(raw, 'categorySource'),
     displayOrder: Number(raw.displayOrder ?? raw.DisplayOrder ?? 0) || 0,
@@ -146,6 +150,7 @@ export function readOffer(raw: Record<string, unknown>): OwnedOffer {
     offerTitle: field(raw, 'offerTitle'),
     offerDescription: field(raw, 'offerDescription'),
     offerImage: field(raw, 'offerImage'),
+    offerImageUrl: field(raw, 'offerImageUrl'),
     badge: field(raw, 'badge') || 'Offer',
     discountPercentage: Number(raw.discountPercentage ?? raw.DiscountPercentage ?? 0) || 0,
     status: field(raw, 'status') || 'Active',
@@ -191,56 +196,23 @@ export function messageOf(error: unknown) {
   return 'Save failed'
 }
 
-export type ThemeChoice = { number: number; name: string; cssValue: string; previewImageUrl: string | null }
-
 export function ThemeDrawer({
   open,
   cardId,
   email,
+  slug,
+  businessName,
   onClose,
   onApplied,
 }: {
   open: boolean
   cardId: number
   email: string
+  slug: string
+  businessName: string
   onClose: () => void
   onApplied: () => Promise<void>
 }) {
-  const [themes, setThemes] = useState<ThemeChoice[]>([])
-  const [selected, setSelected] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!open) return
-    let cancelled = false
-    ;(async () => {
-      try {
-        const [catalog, current] = await Promise.all([websiteApi.listThemes(), websiteApi.getTheme(cardId, email)])
-        if (cancelled) return
-        const list = Array.isArray(catalog) ? catalog : []
-        setThemes(
-          list.map((item) => {
-            const row = (item ?? {}) as Record<string, unknown>
-            return {
-              number: Number(row.number ?? row.Number ?? 0),
-              name: String(row.name ?? row.Name ?? 'Theme'),
-              cssValue: String(row.cssValue ?? row.CssValue ?? ''),
-              previewImageUrl: (row.previewImageUrl ?? row.PreviewImageUrl ?? null) as string | null,
-            }
-          }),
-        )
-        setSelected(String(pickVal(current, 'dCss', 'DCss') ?? ''))
-        setError(null)
-      } catch (e) {
-        if (!cancelled) setError(messageOf(e))
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [open, cardId, email])
-
   useEffect(() => {
     if (!open) return
     const onKey = (event: KeyboardEvent) => {
@@ -254,114 +226,60 @@ export function ThemeDrawer({
     }
   }, [open, onClose])
 
-  async function choose(cssValue: string) {
-    if (!cssValue || busy) return
-    setSelected(cssValue)
-    setBusy(cssValue)
-    setError(null)
-    try {
-      await websiteApi.putTheme(cardId, email, cssValue)
-      await onApplied()
-    } catch (e) {
-      setError(messageOf(e))
-    } finally {
-      setBusy(null)
-    }
-  }
-
   if (!open) return null
 
   return (
     <>
-      <button type="button" aria-label="Close themes" onClick={onClose} style={themeBackdropStyle} />
-      <aside role="dialog" aria-modal="true" aria-label="Change theme" style={themeDrawerStyle}>
+      <button type="button" aria-label="Close design settings" onClick={onClose} style={themeBackdropStyle} />
+      <aside role="dialog" aria-modal="true" aria-label="Design, Layout and Settings" style={themeDrawerStyle}>
+        <style>{THEME_ICON_CSS}</style>
         <div style={{ height: 4, background: 'linear-gradient(90deg, #6C2EFF, #FF38BD, #FF8A00)' }} />
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '16px 18px', borderBottom: '1px solid #e5e7eb' }}>
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 650, color: '#1f2937' }}>Change theme</h2>
-          <button type="button" aria-label="Close" onClick={onClose} style={themeCloseStyle}>
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '16px 18px', borderBottom: '1px solid #e5e7eb' }}>
+          <h2 style={{ margin: '0 148px 0 0', fontSize: 18, fontWeight: 650, color: '#1f2937' }}>Design, Layout &amp; Settings</h2>
+          <button type="button" aria-label="Close" onClick={onClose} style={{ ...themeCloseStyle, position: 'absolute', top: 14, right: 108 }}>
             <i className="fas fa-times" />
           </button>
         </div>
-        <p style={{ margin: '16px 18px 12px', color: '#64748b', fontSize: 14, lineHeight: 1.5 }}>
-          Pick a theme. The profile updates on this page.
-        </p>
-        {error ? <p style={{ margin: '0 18px 12px', color: '#b42318', fontSize: 13 }}>{error}</p> : null}
-        <div style={{ overflowY: 'auto', padding: '0 18px 24px', display: 'grid', gap: 12 }}>
-          {themes.map((theme) => {
-            const active = selected === theme.cssValue
-            return (
-              <button
-                key={theme.number || theme.cssValue}
-                type="button"
-                disabled={busy !== null}
-                onClick={() => void choose(theme.cssValue)}
-                style={{
-                  display: 'block',
-                  width: '100%',
-                  textAlign: 'left',
-                  padding: 8,
-                  borderRadius: 16,
-                  border: active ? '2px solid #6C2EFF' : '1px solid #e5e7eb',
-                  background: active ? '#f3f0ff' : '#fff',
-                  color: '#1f2937',
-                  cursor: busy ? 'wait' : 'pointer',
-                  fontFamily: 'inherit',
-                }}
-              >
-                {theme.previewImageUrl ? (
-                  <img
-                    src={theme.previewImageUrl}
-                    alt=""
-                    style={{ width: '100%', height: 132, objectFit: 'cover', borderRadius: 12, display: 'block' }}
-                  />
-                ) : (
-                  <div
-                    style={{
-                      height: 132,
-                      borderRadius: 12,
-                      display: 'grid',
-                      placeItems: 'center',
-                      background: '#f8fafc',
-                      color: '#6C2EFF',
-                      fontSize: 28,
-                      fontWeight: 700,
-                    }}
-                  >
-                    {theme.number}
-                  </div>
-                )}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 6px 4px' }}>
-                  <span style={{ fontWeight: 700 }}>{theme.name}</span>
-                  <span style={{ fontSize: 12, fontWeight: 650, color: active ? '#6C2EFF' : '#64748b' }}>
-                    {busy === theme.cssValue ? 'Applying…' : active ? 'Selected' : 'Select'}
-                  </span>
-                </div>
-              </button>
-            )
-          })}
+        <div style={{ padding: '16px 18px 0', borderBottom: '1px solid #e5e7eb' }}>
+          <ProfileSteps current={7} />
+        </div>
+        <div style={{ overflowY: 'auto', padding: '16px 18px 24px' }}>
+          <DesignSettings cardId={cardId} email={email} slug={slug} businessName={businessName} onClose={onClose} onApplied={onApplied} />
         </div>
       </aside>
     </>
   )
 }
 
+const THEME_ICON_CSS = `
+aside[aria-label="Design, Layout and Settings"] i.fa,
+aside[aria-label="Design, Layout and Settings"] i.fas {
+  font-family: "Font Awesome 6 Free";
+  font-weight: 900;
+}
+`
+
 export const themeBackdropStyle = {
   position: 'fixed',
-  inset: 0,
-  zIndex: 88,
+  top: 'var(--mw-edit-top, 0px)',
+  right: 0,
+  bottom: 0,
+  left: 0,
+  zIndex: 84,
   border: 'none',
   padding: 0,
-  background: 'rgba(0, 0, 128, 0.45)',
+  background: 'rgba(15, 23, 42, 0.28)',
   cursor: 'pointer',
 } as const
 
 export const themeDrawerStyle = {
   position: 'fixed',
-  top: 0,
-  left: 0,
+  top: 'var(--mw-edit-top, 0px)',
+  right: 0,
   bottom: 0,
-  width: 'min(380px, 90vw)',
-  zIndex: 89,
+  left: 0,
+  width: 'auto',
+  zIndex: 85,
   display: 'flex',
   flexDirection: 'column',
   background: '#fff',

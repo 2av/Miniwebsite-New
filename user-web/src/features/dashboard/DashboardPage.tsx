@@ -8,7 +8,6 @@ import { hasPortalFeature } from '@/shared/portal/menu'
 import { DashboardProfileTable, type DashboardProfileRow } from '@/components/table'
 import { PortalPageHeader } from '@/components/layout/PortalPageHeader'
 import { FspSharePanel } from '@/features/portal/FspSharePanel'
-import { ShareBizzReferralPanel } from '@/features/dashboard/ShareBizzReferralPanel'
 
 type DigiCardListItem = {
   id: number
@@ -337,7 +336,6 @@ export function DashboardPage() {
   const isFieldSalesTeam = prefix === 'FST'
   const gate = { stage, referralEligibleAt }
   const showReferralBox = hasPortalFeature(prefix || (isSbUser ? 'SBU' : ''), 'referral', gate)
-  const docsApproved = stage === 'Approved' || stage === 'Ready to sell'
   const canSeeReferralCard = Boolean(
     customer
       && !loading
@@ -346,7 +344,6 @@ export function DashboardPage() {
       && (session?.collaborationEnabled !== true || customer.mwReferralId === 1),
   )
   const showShareReferral = canSeeReferralCard && showReferralBox
-  const showLockedReferral = canSeeReferralCard && isSbUser && !showReferralBox && Boolean(stage)
 
   async function acceptPayout(earningId: number) {
     if (!session?.email) return
@@ -458,7 +455,7 @@ export function DashboardPage() {
                 </span>
                 <p>
                   You&apos;ll also receive a complimentary ShareBizz Digital Business Profile with{' '}
-                  <em>lifetime validity</em>, along with access to your Franchisee Partner features.
+                  <em>one year validity</em>, along with access to your Franchisee Partner features.
                 </p>
               </div>
               <Link to="/payment/membership" className="sbu-unlock-pay">
@@ -472,7 +469,7 @@ export function DashboardPage() {
             </div>
             <div className="sbu-unlock-grid is-three">
               {[
-                { icon: 'fa-laptop', label: 'Lifetime Digital Business Profile' },
+                { icon: 'fa-laptop', label: '1 Year Digital Business Profile' },
                 { icon: 'fa-users', label: 'Partner Customer Management' },
                 { icon: 'fa-bar-chart', label: 'Referral & Sales Tools' },
               ].map((item) => (
@@ -609,10 +606,10 @@ export function DashboardPage() {
               <div className="CustomerDashboard-head">
                 <div className="mw-dash-card-grid">
                   <div className="card_area top_section">
-                    {isSbUser && stage && !docsApproved ? (
-                      <div className="card" aria-disabled="true" title="Unlocks after document verification is approved.">
+                    <Link to="/website/business-name?new=1">
+                      <div className="card">
                         <div className="img mw-dash-card-icon mw-dash-card-icon--blue" aria-hidden="true">
-                          <i className="fa fa-lock" />
+                          <i className="fa-solid fa-pen-to-square" />
                         </div>
                         <div className="content">
                           <p>
@@ -622,22 +619,7 @@ export function DashboardPage() {
                           </p>
                         </div>
                       </div>
-                    ) : (
-                      <Link to="/website/business-name?new=1">
-                        <div className="card">
-                          <div className="img mw-dash-card-icon mw-dash-card-icon--blue" aria-hidden="true">
-                            <i className="fa-solid fa-pen-to-square" />
-                          </div>
-                          <div className="content">
-                            <p>
-                              Create New
-                              <br />
-                              DB Profile
-                            </p>
-                          </div>
-                        </div>
-                      </Link>
-                    )}
+                    </Link>
                   </div>
                 </div>
               </div>
@@ -654,21 +636,7 @@ export function DashboardPage() {
           </div>
         )}
 
-        {(showShareReferral || showLockedReferral) && customer?.referralCode ? (
-          <>
-            <ShareBizzReferralPanel
-              email={session?.email ?? customer.email}
-              referralCode={customer.referralCode}
-              locked={showLockedReferral}
-              lockReason={
-                docsApproved
-                  ? 'Referral opens after the waiting period for this account.'
-                  : 'Unlocks after document verification is approved.'
-              }
-            />
-            {showShareReferral && isFsp && session?.email ? <FspSharePanel email={session.email} /> : null}
-          </>
-        ) : null}
+        {showShareReferral && isFsp && session?.email ? <FspSharePanel email={session.email} /> : null}
     </div>
   )
 }

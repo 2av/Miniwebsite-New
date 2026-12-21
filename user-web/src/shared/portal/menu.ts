@@ -198,22 +198,7 @@ function withSbuCustomerSplit(
   })
 }
 
-function websiteAllowed(prefix: string | null | undefined, pathname: string, gate?: OnboardingGate | null) {
-  const key = normalizeRolePrefix(prefix)
-  if (!key || !STAGE_GATED.has(key)) return true
-  const stage = (gate?.stage || 'Ready to sell').trim()
-  if (key === 'SBU' && !sbuDocumentsApproved(stage))
-    return (
-      (stage === 'Payment due' || stage === 'Account only') &&
-      (pathname === '/website/business-name' || pathname.startsWith('/website/business-name/'))
-    )
-  if (stage === 'Payment due' || stage === 'Account only') return false
-  if (key === 'SBU') return true
-  if (stage === 'Document verification' || stage === 'Waiting for review') return false
-  return true
-}
-
-/** Account pages stay available. The website builder follows the onboarding stage. */
+/** Account pages stay available. DB Profile pages are allowed in canAccessPortalPath. */
 function isOpenPortalPath(pathname: string) {
   return pathname === '/change-password'
 }
@@ -243,7 +228,7 @@ export function canAccessPortalPath(
   gate?: OnboardingGate | null,
 ) {
   if (isOpenPortalPath(pathname)) return true
-  if (pathname === '/website' || pathname.startsWith('/website/')) return websiteAllowed(prefix, pathname, gate)
+  if (pathname === '/website' || pathname.startsWith('/website/')) return true
   const feature = pathFeature(pathname)
   if (!feature) return false
   if (pathname === '/customer-manager/referral' || pathname.startsWith('/customer-manager/referral/'))

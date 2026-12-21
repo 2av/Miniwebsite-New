@@ -1,6 +1,7 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { WEEK_DAYS, parseSchedule, serializeSchedule } from '@/features/website/profileFieldRules'
+import { useProfileEdit } from '@/features/website/profileEditContext'
 
 const iconButtonStyle: CSSProperties = {
   width: 28,
@@ -395,6 +396,10 @@ const HOURS_EDITOR_CSS = `
   gap: 16px;
   align-items: center;
 }
+@media (max-width: 640px) {
+  .mw-hours-editor { padding: 14px; }
+  .mw-hours-row { grid-template-columns: 1fr; gap: 8px; }
+}
 .mw-hours-head {
   background: #f3f4f6;
   color: #6b7280;
@@ -440,6 +445,24 @@ const HOURS_EDITOR_CSS = `
 
 const EDITOR_CSS = `
 .mw-profile-editor-ui, .mw-profile-editor-ui * { box-sizing: border-box; font-family: Poppins, Inter, sans-serif; }
+.mw-profile-editor-ui .fa,
+.mw-profile-editor-ui .fa::before,
+.mw-profile-editor-ui .fas,
+.mw-profile-editor-ui .fas::before,
+.mw-profile-editor-ui .fa-solid,
+.mw-profile-editor-ui .fa-solid::before {
+  font-family: "Font Awesome 6 Free", FontAwesome;
+  font-weight: 900;
+  font-style: normal;
+}
+.mw-profile-editor-ui .fab,
+.mw-profile-editor-ui .fab::before,
+.mw-profile-editor-ui .fa-brands,
+.mw-profile-editor-ui .fa-brands::before {
+  font-family: "Font Awesome 6 Brands", FontAwesome;
+  font-weight: 400;
+  font-style: normal;
+}
 .mw-editor-sheet {
   display: flex;
   flex-direction: column;
@@ -566,7 +589,129 @@ const EDITOR_CSS = `
 }
 .mw-profile-editor-ui button.mw-editor-ghost:disabled { opacity: 0.6; cursor: default; }
 .mw-profile-editor-ui button[role="switch"] { border: 0; padding: 3px; }
+.mw-editor-page { color: #1f2937; }
+.mw-editor-page .mw-editor-accent,
+.mw-editor-page .mw-editor-head,
+.mw-editor-page .mw-editor-steps { flex-shrink: 0; }
+.mw-editor-page .mw-editor-head { position: relative; background: #fff; }
+.mw-editor-page .mw-editor-title { margin-right: 148px; }
+.mw-editor-page .mw-editor-close { position: absolute; top: 14px; right: 108px; }
+.mw-editor-page .mw-editor-steps { background: #fff; border-bottom: 1px solid #e5e7eb; padding: 16px 18px 4px; }
+.mw-editor-page .mw-editor-body { min-height: 0; background: #fff; }
+.biz-steps { display: flex; gap: 0; margin: 0 0 12px; padding: 0 0 8px; overflow-x: auto; list-style: none; }
+.biz-steps li { display: flex; flex: 1 0 108px; position: relative; min-width: 108px; padding: 0 6px; color: #94a3b8; font-size: 12px; font-weight: 600; line-height: 1.3; }
+.biz-steps button { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; line-height: 1.3; text-align: center; cursor: pointer; }
+.biz-steps button:hover { color: #6C2EFF; }
+.biz-steps button:hover span { border-color: #6C2EFF; color: #6C2EFF; }
+.biz-steps li::before { content: ''; position: absolute; top: 15px; left: -50%; width: 100%; height: 2px; background: #e5e7eb; }
+.biz-steps li:first-child::before { display: none; }
+.biz-steps li span { position: relative; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; background: #fff; border: 2px solid #e5e7eb; color: #94a3b8; font-size: 13px; font-weight: 700; }
+.biz-steps li.is-current { color: #6C2EFF; }
+.biz-steps li.is-current span { border-color: #6C2EFF; background: #6C2EFF; color: #fff; }
+.biz-steps li.is-current button:hover span { color: #fff; }
+@media (max-width: 767px) {
+  .mw-editor-page .mw-editor-head, .mw-editor-page .mw-editor-body { padding-left: 12px; padding-right: 12px; }
+  .mw-editor-page .mw-editor-head { padding-top: 12px; padding-bottom: 12px; }
+  .mw-editor-title { font-size: 16px; }
+  .mw-editor-page .mw-editor-steps { padding: 8px 8px 0; }
+  .biz-steps li { flex-basis: 92px; min-width: 92px; font-size: 11px; gap: 6px; }
+  .mw-editor-sheet { width: 100%; max-height: 100%; border-radius: 12px; }
+  .mw-form-2 { grid-template-columns: 1fr !important; }
+}
 `
+
+export const EDIT_NAV_WIDTH = 'var(--mw-edit-nav, clamp(220px, 18vw, 280px))'
+
+const EditorChromeContext = createContext<{ mode: 'modal' | 'page'; step: number }>({ mode: 'modal', step: 0 })
+
+export function EditorChrome({
+  mode,
+  step,
+  children,
+}: {
+  mode: 'modal' | 'page'
+  step: number
+  children: ReactNode
+}) {
+  return createElement(EditorChromeContext.Provider, { value: { mode, step } }, children)
+}
+
+export const PROFILE_STEPS = [
+  'Business Identity & URL',
+  'Business Information',
+  'Products & Services',
+  'Offers & Promotions',
+  'Appointment Booking',
+  'Media & Portfolio',
+  'Social Links & Payments',
+  'Design & Settings',
+]
+
+export function stepForDialogKind(kind: string) {
+  switch (kind) {
+    case 'logo':
+    case 'hero':
+    case 'images':
+    case 'identity':
+      return 0
+    case 'company':
+    case 'about':
+    case 'contact':
+    case 'address':
+      return 1
+    case 'catalogue':
+    case 'service-add':
+    case 'service-image':
+    case 'product-add':
+    case 'product-image':
+      return 2
+    case 'offers':
+    case 'offer-add':
+    case 'offer-image':
+      return 3
+    case 'appointment':
+      return 4
+    case 'videos':
+    case 'gallery-add':
+      return 5
+    case 'social':
+    case 'payment':
+      return 6
+    default:
+      return 7
+  }
+}
+
+export function ProfileSteps({ current }: { current: number }) {
+  const edit = useProfileEdit()
+  return (
+    <>
+      <style>{`
+        .biz-steps { display: flex; gap: 0; margin: 0 0 12px; padding: 0 0 8px; overflow-x: auto; list-style: none; }
+        .biz-steps li { display: flex; flex: 1 0 108px; position: relative; min-width: 108px; padding: 0 6px; color: #94a3b8; font-size: 12px; font-weight: 600; line-height: 1.3; }
+        .biz-steps button { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; line-height: 1.3; text-align: center; cursor: pointer; }
+        .biz-steps button:hover { color: #6C2EFF; }
+        .biz-steps button:hover span { border-color: #6C2EFF; color: #6C2EFF; }
+        .biz-steps li::before { content: ''; position: absolute; top: 15px; left: -50%; width: 100%; height: 2px; background: #e5e7eb; }
+        .biz-steps li:first-child::before { display: none; }
+        .biz-steps li span { position: relative; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; background: #fff; border: 2px solid #e5e7eb; color: #94a3b8; font-size: 13px; font-weight: 700; }
+        .biz-steps li.is-current { color: #6C2EFF; }
+        .biz-steps li.is-current span { border-color: #6C2EFF; background: #6C2EFF; color: #fff; }
+        .biz-steps li.is-current button:hover span { color: #fff; }
+      `}</style>
+      <ol className="biz-steps" aria-label="Profile steps">
+        {PROFILE_STEPS.map((label, index) => (
+          <li key={label} className={index === current ? 'is-current' : 'is-upcoming'} aria-current={index === current ? 'step' : undefined}>
+            <button type="button" onClick={() => edit?.openStep(index)}>
+              <span>{index + 1}</span>
+              {label}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </>
+  )
+}
 
 export function EditorDialog({
   title,
@@ -579,6 +724,7 @@ export function EditorDialog({
   busy?: boolean
   children: ReactNode
 }) {
+  const chrome = useContext(EditorChromeContext)
   const skipBackdropClose = useRef(false)
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
@@ -613,6 +759,53 @@ export function EditorDialog({
     }
   }, [])
 
+  const frame = (
+    <>
+      <div className="mw-editor-accent" />
+      <div className="mw-editor-head">
+        <div className="mw-editor-title">{title}</div>
+        <button type="button" className="mw-editor-close" aria-label="Close" onClick={onClose} disabled={busy}>
+          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+            <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </svg>
+        </button>
+      </div>
+      {chrome.mode === 'page' ? (
+        <div className="mw-editor-steps">
+          <ProfileSteps current={chrome.step} />
+        </div>
+      ) : null}
+      <div className="mw-editor-body">{children}</div>
+      <style>{EDITOR_CSS}</style>
+    </>
+  )
+
+  if (chrome.mode === 'page') {
+    return createPortal(
+      <div
+        className="mw-profile-editor-ui mw-editor-page"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        style={{
+          position: 'fixed',
+          top: 'var(--mw-edit-top, 0px)',
+          right: 0,
+          bottom: 0,
+          left: 0,
+          zIndex: 80,
+          display: 'flex',
+          flexDirection: 'column',
+          background: '#fff',
+          boxShadow: '-16px 0 40px rgba(0, 0, 20, 0.18)',
+        }}
+      >
+        {frame}
+      </div>,
+      document.body,
+    )
+  }
+
   return createPortal(
     <div
       className="mw-profile-editor-ui"
@@ -632,17 +825,7 @@ export function EditorDialog({
       }}
     >
       <div className="mw-editor-sheet" role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()}>
-        <div className="mw-editor-accent" />
-        <div className="mw-editor-head">
-          <div className="mw-editor-title">{title}</div>
-          <button type="button" className="mw-editor-close" aria-label="Close" onClick={onClose} disabled={busy}>
-            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-              <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-            </svg>
-          </button>
-        </div>
-        <div className="mw-editor-body">{children}</div>
-        <style>{EDITOR_CSS}</style>
+        {frame}
       </div>
     </div>,
     document.body,

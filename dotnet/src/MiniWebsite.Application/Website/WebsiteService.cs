@@ -265,6 +265,7 @@ public partial class WebsiteService : IWebsiteService
             owner.Address.AddressLine = BlankToNull(request.Address);
             owner.Address.Address2 = BlankToNull(request.Address2);
             owner.Address.City = BlankToNull(request.City);
+            owner.Address.District = BlankToNull(request.District);
             owner.Address.State = BlankToNull(request.State);
             owner.Address.Pincode = BlankToNull(request.Pincode);
             owner.Address.Country = BlankToNull(request.Country);
@@ -810,7 +811,7 @@ public partial class WebsiteService : IWebsiteService
             WebsiteAssetUrls.Resolve(_storage, _app, WebsiteAssetUrls.CompanyDetailsFolder, c.DLogoLocation),
             WebsiteAssetUrls.Resolve(_storage, _app, WebsiteAssetUrls.CompanyDetailsFolder, c.DHeroImageLocation),
             c.BusinessProfileType ?? "", c.BusinessType ?? "", c.BusinessOperationArea ?? "",
-            c.BusinessOperationLocations, c.AppointmentBookingEnabled);
+            c.BusinessOperationLocations, c.AppointmentBookingEnabled, address?.District);
     }
 
     private ProductDto MapProduct(CardProduct p, (int CardId, string CardSlug, int UserId) ctx) =>

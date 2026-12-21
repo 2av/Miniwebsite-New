@@ -713,7 +713,7 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
     {
         card.ComplimentaryEnabled = "Yes";
         card.CardStatus = "Active";
-        card.ValidityDate = OnboardingAccess.ComplimentaryDbProfileExpiry(user.AssignedRole?.Prefix, now);
+        card.ValidityDate = OnboardingAccess.ComplimentaryDbProfileExpiry(now);
         card.UploadedDate ??= now;
     }
 

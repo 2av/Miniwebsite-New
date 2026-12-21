@@ -13,6 +13,7 @@ export type CompanyForm = {
   address: string
   address2: string
   city: string
+  district: string
   state: string
   pincode: string
   country: string
@@ -33,6 +34,7 @@ export type OwnedService = {
   productName: string
   productDescription: string
   productImage: string
+  imageUrl: string
   productCategory: number | null
   categorySource: string
   displayOrder: number
@@ -51,6 +53,7 @@ export type OwnedOffer = {
   offerTitle: string
   offerDescription: string
   offerImage: string
+  offerImageUrl: string
   badge: string
   discountPercentage: number
   status: string
@@ -68,12 +71,14 @@ export type OwnedGallery = {
   displayOrder: number
 }
 
-export type DialogRequest =
-  | { kind: 'logo' | 'hero' | 'images' | 'address' | 'company' | 'about' | 'contact' | 'service-add' | 'product-add' | 'offer-add' | 'gallery-add' | 'videos' | 'social' | 'payment' | 'appointment' }
+export type DialogRequest = (
+  | { kind: 'logo' | 'hero' | 'images' | 'identity' | 'catalogue' | 'offers' | 'address' | 'company' | 'about' | 'contact' | 'service-add' | 'product-add' | 'offer-add' | 'gallery-add' | 'videos' | 'social' | 'payment' | 'appointment' }
   | { kind: 'service-image' | 'product-image' | 'offer-image'; index: number }
+) & { surface?: 'modal' | 'page' }
 
 export type ProfileEditApi = {
   revision: number
+  cardId: number
   company: CompanyForm
   patchCompany: (patch: Partial<CompanyForm>) => Promise<void>
   patchService: (index: number, patch: { productName?: string; productDescription?: string }) => Promise<void>
@@ -91,6 +96,8 @@ export type ProfileEditApi = {
   removeGallery: (index: number) => Promise<void>
   openDialog: (request: DialogRequest) => void
   openThemeDrawer: () => void
+  openStep: (index: number) => void
+  editorStep: number | null
   offerCount: number
   productCount: number
   galleryCount: number

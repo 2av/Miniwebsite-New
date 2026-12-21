@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
+import { useLocation } from 'react-router-dom'
 import { apiGet } from '@/shared/api/client'
 import { useAuthSession } from '@/shared/auth/useAuthSession'
 import { siteUrl } from '@/lib/utils'
 import { TablePagination, useClientPagination } from '@/components/table'
 import { PortalPageHeader } from '@/components/layout/PortalPageHeader'
+import { ShareBizzReferralPanel } from '@/features/dashboard/ShareBizzReferralPanel'
 
 type ReferredUser = {
   userId?: number | null
@@ -33,6 +35,7 @@ type ReferredUser = {
 
 type ReferralData = {
   pageTitle: string
+  referralCode: string
   totalEarning: number
   eligibleCommission: number
   referralCount: number
@@ -109,6 +112,7 @@ function normalize(raw: unknown): ReferralData {
     || Object.prototype.hasOwnProperty.call(o, 'SuccessfulReferrals')
   return {
     pageTitle: text(pick(o, 'pageTitle', 'PageTitle'), 'Referral Details'),
+    referralCode: text(pick(o, 'referralCode', 'ReferralCode')),
     totalEarning: Number(pick(o, 'totalEarning', 'TotalEarning') ?? 0),
     eligibleCommission: hasEligible
       ? Number(pick(o, 'eligibleCommission', 'EligibleCommission') ?? 0)
@@ -157,6 +161,8 @@ function Status({ label, className }: { label: string; className: string }) {
 
 export function ReferralPage({ title }: { title?: string } = {}) {
   const session = useAuthSession()
+  const location = useLocation()
+  const showShareReferral = location.pathname === '/referral'
   const query = useQuery({
     queryKey: ['portal-referral', session?.email],
     enabled: Boolean(session?.email),
@@ -228,8 +234,18 @@ export function ReferralPage({ title }: { title?: string } = {}) {
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      ) : null}
 
-            <section className="pt-6">
+      {showShareReferral && data?.referralCode && session?.email ? (
+        <ShareBizzReferralPanel email={session.email} referralCode={data.referralCode} />
+      ) : null}
+
+      {data ? (
+        <div className="mw-card mb-4">
+          <div className="mw-card-body">
+            <section>
               <h2 className="heading mw-section-title mb-4">Referred Users</h2>
               <div className="mw-table-scroll mw-table-scroll-xl">
                 <table id="ReferredUsers" className="display table w-full mb-0">

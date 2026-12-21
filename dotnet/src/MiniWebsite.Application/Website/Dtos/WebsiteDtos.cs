@@ -16,7 +16,8 @@ public record CompanyDetailsDto(
     string? LogoLocation, string? HeroImageLocation,
     string? LogoUrl, string? HeroImageUrl,
     string BusinessProfileType, string BusinessType, string BusinessOperationArea, string? BusinessOperationLocations,
-    bool AppointmentBookingEnabled = false);
+    bool AppointmentBookingEnabled = false,
+    string? District = null);
 
 public record UpdateAppointmentBookingRequest(bool Enabled);
 
@@ -30,7 +31,8 @@ public record UpdateCompanyDetailsRequest(
     string? Address, string? Address2, string? City, string? State, string? Pincode, string? Country,
     string? Email, string? Website, string? Location, string? CompEstDate, string? AboutUs, string? BusinessHours,
     string? LogoLocation, string? HeroImageLocation,
-    string? BusinessProfileType, string? BusinessType, string? BusinessOperationArea, string? BusinessOperationLocations);
+    string? BusinessProfileType, string? BusinessType, string? BusinessOperationArea, string? BusinessOperationLocations,
+    string? District = null);
 
 public record SocialLinksDto(string? Fb, string? Twitter, string? Instagram, string? Linkedin, string? Youtube, string? Pinterest, string? Google = null);
 public record UpdateSocialLinksRequest(string? Fb, string? Twitter, string? Instagram, string? Linkedin, string? Youtube, string? Pinterest, string? Google = null);

@@ -56,11 +56,8 @@ public static class OnboardingAccess
             or RolePrefixes.FieldSalesPartner;
     }
 
-    /// <summary>FRP keeps the complimentary profile for lifetime. Every other eligible role gets one year.</summary>
-    public static DateTime ComplimentaryDbProfileExpiry(string? prefix, DateTime now) =>
-        Norm(prefix) == RolePrefixes.FranchisePartner
-            ? new DateTime(2099, 12, 31)
-            : now.AddYears(1);
+    /// <summary>The complimentary first DB Profile expires one year after it is created.</summary>
+    public static DateTime ComplimentaryDbProfileExpiry(DateTime now) => now.AddYears(1);
 
     public static string MembershipFeeLabel(string? prefix) => Norm(prefix) switch
     {

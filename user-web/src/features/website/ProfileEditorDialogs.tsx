@@ -9,14 +9,16 @@ import { AboutDialog } from '@/features/website/editorDialogs/AboutDialog'
 import { AddressDialog } from '@/features/website/editorDialogs/AddressDialog'
 import { AppointmentDialog } from '@/features/website/editorDialogs/AppointmentDialog'
 import { ContactDialog } from '@/features/website/editorDialogs/ContactDialog'
-import { GalleryDialog } from '@/features/website/editorDialogs/GalleryDialog'
+import { MediaPortfolioDialog } from '@/features/website/editorDialogs/MediaPortfolioDialog'
 import { HomeImagesDialog } from '@/features/website/editorDialogs/HomeImagesDialog'
 import { ItemAddDialog } from '@/features/website/editorDialogs/ItemAddDialog'
 import { OfferAddDialog } from '@/features/website/editorDialogs/OfferAddDialog'
 import { PaymentDialog } from '@/features/website/editorDialogs/PaymentDialog'
 import { PricingItemDialog } from '@/features/website/editorDialogs/PricingItemDialog'
-import { SocialLinksDialog } from '@/features/website/editorDialogs/SocialLinksDialog'
-import { VideosDialog } from '@/features/website/editorDialogs/VideosDialog'
+import { SocialPaymentsDialog } from '@/features/website/editorDialogs/SocialPaymentsDialog'
+import { IdentityDialog } from '@/features/website/editorDialogs/IdentityDialog'
+import { ProductsServicesDialog } from '@/features/website/editorDialogs/ProductsServicesDialog'
+import { OffersDialog } from '@/features/website/editorDialogs/OffersDialog'
 
 export function EditorDialogs({
   request,
@@ -54,6 +56,35 @@ export function EditorDialogs({
     } finally {
       setBusy(false)
     }
+  }
+
+  if (request.kind === 'identity') {
+    return <IdentityDialog cardId={cardId} email={email} onClose={onClose} onRefresh={onRefresh} />
+  }
+
+  if (request.kind === 'offers') {
+    return (
+      <OffersDialog
+        cardId={cardId}
+        email={email}
+        offers={data.offers}
+        onClose={onClose}
+        onRefresh={onRefresh}
+      />
+    )
+  }
+
+  if (request.kind === 'catalogue') {
+    return (
+      <ProductsServicesDialog
+        cardId={cardId}
+        email={email}
+        services={data.services}
+        products={data.products}
+        onClose={onClose}
+        onRefresh={onRefresh}
+      />
+    )
   }
 
   if (request.kind === 'images') {
@@ -208,11 +239,13 @@ export function EditorDialogs({
   if (request.kind === 'company') {
     return (
       <CompanyProfileDialog
+        cardId={cardId}
+        email={email}
         company={data.company}
-        busy={busy}
-        error={formError}
+        logoUrl={data.logoUrl}
+        heroUrl={data.heroUrl}
         onClose={onClose}
-        onSubmit={(next) => void run(() => websiteApi.putCompany(cardId, email, next).then(() => undefined))}
+        onRefresh={onRefresh}
       />
     )
   }
@@ -318,33 +351,15 @@ export function EditorDialogs({
     )
   }
 
-  if (request.kind === 'gallery-add') {
+  if (request.kind === 'gallery-add' || request.kind === 'videos') {
     return (
-      <GalleryDialog
-        busy={busy}
-        error={formError}
+      <MediaPortfolioDialog
+        cardId={cardId}
+        email={email}
+        videos={data.videos}
+        gallery={data.gallery}
         onClose={onClose}
-        onSubmit={(file) =>
-          void run(async () => {
-            if (data.gallery.length >= 10) throw new Error('You can add up to 10 gallery images.')
-            const uploaded = await websiteApi.uploadCardImage(cardId, email, 'gallery', file)
-            const key = imageKeyFrom(uploaded.data)
-            if (!key) throw new Error('Upload did not return an image.')
-            await websiteApi.createGallery(cardId, email, { galleryImage: key })
-          })
-        }
-      />
-    )
-  }
-
-  if (request.kind === 'videos') {
-    return (
-      <VideosDialog
-        urls={data.videos}
-        busy={busy}
-        error={formError}
-        onClose={onClose}
-        onSubmit={(urls) => void run(() => websiteApi.putVideos(cardId, email, urls).then(() => undefined))}
+        onRefresh={onRefresh}
       />
     )
   }
@@ -376,24 +391,28 @@ export function EditorDialogs({
   if (request.kind === 'appointment') {
     return (
       <AppointmentDialog
+        cardId={cardId}
+        email={email}
         enabled={data.appointmentBookingEnabled}
-        busy={busy}
-        error={formError}
+        services={data.services}
+        products={data.products}
+        offers={data.offers}
         onClose={onClose}
-        onSubmit={(enabled) => void run(() => websiteApi.putAppointmentBooking(cardId, email, enabled).then(() => undefined))}
+        onRefresh={onRefresh}
       />
     )
   }
 
-  if (request.kind === 'social') {
+  if (request.kind === 'social' || request.kind === 'payment') {
     return (
-      <SocialLinksDialog
+      <SocialPaymentsDialog
+        cardId={cardId}
+        email={email}
         social={data.social}
-        primaryCategory={data.company.positionPrimary}
-        busy={busy}
-        error={formError}
+        payment={data.payment}
+        company={data.company}
         onClose={onClose}
-        onSubmit={(next) => void run(() => websiteApi.putSocial(cardId, email, next).then(() => undefined))}
+        onRefresh={onRefresh}
       />
     )
   }

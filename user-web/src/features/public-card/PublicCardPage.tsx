@@ -69,6 +69,7 @@ export function PublicCardPage({ demo = false, forcedSlug }: { demo?: boolean; f
           'mw-card-fonts',
         )
         ensureLink('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css', 'mw-card-fa')
+        ensureLink('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/v4-shims.min.css', 'mw-card-fa-shims')
         ensureLink(publicUrl('theme/css/components.css'), 'mw-card-components')
         ensureLink(
           publicUrl(pick(card.themeCssPath, card.ThemeCssPath) || 'theme/css/theme1.css'),

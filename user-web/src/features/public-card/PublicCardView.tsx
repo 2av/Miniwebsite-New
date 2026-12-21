@@ -16,7 +16,6 @@ import {
   pricingDescriptionError,
   pricingTitleError,
   productPriceKind,
-  sectionActionStyle,
   serviceDescriptionError,
   serviceNameError,
   type BusinessHour,
@@ -29,13 +28,13 @@ import {
 } from '@/features/public-card/publicCardParts'
 import type { Dispatch, SetStateAction } from 'react'
 import { useProfileEdit } from '@/features/website/profileEditContext'
+import { designLayoutCss, navChoices, readDesignLayout } from '@/features/website/designLayout'
 
 type CardVideo = ReturnType<typeof parseVideo>
 
 export function PublicCardView({
   demo,
   edit,
-  card,
   heroName,
   defaultImg,
   services,
@@ -111,85 +110,14 @@ export function PublicCardView({
   galleryIdx: number | null
   setGalleryIdx: Dispatch<SetStateAction<number | null>>
 }) {
+  const savedLayout = edit?.cardId ? readDesignLayout(edit.cardId) : null
+  const savedNav = savedLayout ? navChoices(savedLayout.nav) : null
   return (
     <>
-      {edit ? (
-        <>
-          <div style={{ height: 64 }} aria-hidden />
-          <EditorBanner
-            jumps={[
-              {
-                id: 'mw-about',
-                label: 'About',
-                present: Boolean(about.trim()),
-                onMissing: () => edit.openDialog({ kind: 'about' }),
-              },
-              {
-                id: 'mw-contact',
-                label: 'Contact',
-                present: Boolean(email || phone || whatsapp || location || direction),
-                onMissing: () => edit.openDialog({ kind: 'contact' }),
-              },
-              {
-                id: 'mw-appointment',
-                label: 'Appointment',
-                present: Boolean(pick(card?.appointmentBookingEnabled, card?.AppointmentBookingEnabled)),
-                onMissing: () => edit.openDialog({ kind: 'appointment' }),
-              },
-              {
-                id: 'mw-social',
-                label: 'Social',
-                present: social.length > 0,
-                onMissing: () => edit.openDialog({ kind: 'social' }),
-              },
-              {
-                id: 'mw-services',
-                label: 'Services',
-                present: services.length > 0,
-                onMissing: () => edit.openDialog({ kind: 'service-add' }),
-              },
-              {
-                id: 'mw-offers',
-                label: 'Offers',
-                present: offers.length > 0,
-                onMissing: () => edit.openDialog({ kind: 'offer-add' }),
-              },
-              {
-                id: 'mw-products',
-                label: 'Pricing',
-                present: products.length > 0,
-                onMissing: () => edit.openDialog({ kind: 'product-add' }),
-              },
-              {
-                id: 'mw-videos',
-                label: 'Videos',
-                present: videos.length > 0,
-                onMissing: () => edit.openDialog({ kind: 'videos' }),
-              },
-              {
-                id: 'mw-gallery',
-                label: 'Gallery',
-                present: gallery.length > 0,
-                onMissing: () => edit.openDialog({ kind: 'gallery-add' }),
-              },
-              {
-                id: 'mw-pay',
-                label: 'Payment',
-                present: paymentQrs.length > 0,
-                onMissing: () => edit.openDialog({ kind: 'payment' }),
-              },
-              { id: 'mw-hours', label: 'Hours', present: true },
-            ]}
-          />
-        </>
-      ) : null}
-      <div className="app-container">
+      {edit ? <EditorBanner /> : null}
+      {savedLayout ? <style>{designLayoutCss(savedLayout)}</style> : null}
+      <div className={savedLayout ? 'app-container mw-design-ordered' : 'app-container'}>
         <section id="mw-hero" className="mw-hero relative" style={edit ? { scrollMarginTop: BANNER_OFFSET } : undefined}>
-          {edit ? (
-            <span style={{ position: 'absolute', top: 12, right: 12, zIndex: 30, display: 'flex', gap: 6 }}>
-              <MiniIcon label="Edit profile images" icon="fa-pen" onClick={() => edit.openDialog({ kind: 'images' })} />
-            </span>
-          ) : null}
           <div className="h-64 md:h-80 w-full overflow-hidden relative">
             <img
               src={cover}
@@ -239,11 +167,6 @@ export function PublicCardView({
 
         {social.length > 0 && (
           <section id="mw-social" className="mw-social-links pb-6 flex justify-center gap-5" style={edit ? { position: 'relative', scrollMarginTop: BANNER_OFFSET } : undefined}>
-            {edit ? (
-              <span style={{ position: 'absolute', top: 0, right: 12, zIndex: 5 }}>
-                <MiniIcon label="Edit social links" icon="fa-pen" onClick={() => edit.openDialog({ kind: 'social' })} />
-              </span>
-            ) : null}
             {social.map((s, i) => (
               <a
                 key={i}
@@ -260,22 +183,12 @@ export function PublicCardView({
 
         {about ? (
           <section id="mw-about" className="mw-business-intro mw-section-padding text-center" style={edit ? { position: 'relative', scrollMarginTop: BANNER_OFFSET } : undefined}>
-            {edit ? (
-              <span style={{ position: 'absolute', top: 12, right: 12, zIndex: 5 }}>
-                <MiniIcon label="Edit about" icon="fa-pen" onClick={() => edit.openDialog({ kind: 'about' })} />
-              </span>
-            ) : null}
             <p className="text-sm md:text-base leading-relaxed max-w-3xl mx-auto whitespace-pre-line">{about}</p>
           </section>
         ) : null}
 
         {(email || phone || whatsapp || location || direction) && (
           <section id="mw-contact" className="mw-action-grid mw-section-padding" style={edit ? { position: 'relative', scrollMarginTop: BANNER_OFFSET } : undefined}>
-            {edit ? (
-              <span style={{ position: 'absolute', top: 12, right: 12, zIndex: 5 }}>
-                <MiniIcon label="Edit contact" icon="fa-pen" onClick={() => edit.openDialog({ kind: 'contact' })} />
-              </span>
-            ) : null}
             <h2 className="mw-section-title">Contact</h2>
             <div className="grid grid-cols-2 gap-4 max-w-4xl mx-auto">
               {email ? (
@@ -327,11 +240,6 @@ export function PublicCardView({
 
         {appointmentEnabled ? (
           <section id="mw-appointment" className="mw-appointment mw-section-padding" style={edit ? { position: 'relative', scrollMarginTop: BANNER_OFFSET } : undefined}>
-            {edit ? (
-              <span style={{ position: 'absolute', top: 12, right: 12, zIndex: 5 }}>
-                <MiniIcon label="Edit appointment booking" icon="fa-pen" onClick={() => edit.openDialog({ kind: 'appointment' })} />
-              </span>
-            ) : null}
             <h2 className="mw-section-title">Appointment Booking</h2>
             <div className="max-w-md mx-auto text-center">
               <p className="text-sm md:text-base mb-4">Choose a time that works for you. We will confirm your appointment.</p>
@@ -354,7 +262,7 @@ export function PublicCardView({
           </section>
         ) : null}
 
-        <section className="mw-qr-share mw-section-padding bg-cardbg/50">
+        <section id="mw-share" className="mw-qr-share mw-section-padding bg-cardbg/50">
           <h2 className="mw-section-title">Share Profile</h2>
           <div className="max-w-md mx-auto mw-card p-6 text-center">
             <div className="bg-white p-2 w-40 h-40 mx-auto rounded-lg mb-6">
@@ -395,23 +303,12 @@ export function PublicCardView({
         {services.length > 0 && (
           <section id="mw-services" className="mw-services mw-section-padding bg-cardbg/30" style={edit ? { position: 'relative', scrollMarginTop: BANNER_OFFSET } : undefined}>
             <EditSaveBar
-              enabled={Boolean(edit)}
+              enabled={false}
               editing={openSection === 'services'}
               editLabel="Edit services"
               onEdit={() => setOpenSection((current) => (current === 'services' ? null : 'services'))}
             >
             <h2 className="mw-section-title">Our Services</h2>
-            {edit && openSection === 'services' ? (
-              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
-                {services.length >= 10 ? (
-                  <p className="text-sm text-textmain text-center" style={{ margin: 0 }}>You can add up to 10 services.</p>
-                ) : (
-                  <button type="button" style={sectionActionStyle} onClick={() => edit.openDialog({ kind: 'service-add' })}>
-                    Add service
-                  </button>
-                )}
-              </div>
-            ) : null}
             {services.length === 0 ? (
               <p className="text-sm text-textmain text-center">No services yet.</p>
             ) : (
@@ -426,12 +323,6 @@ export function PublicCardView({
                           ;(e.target as HTMLImageElement).src = defaultImg
                         }}
                       />
-                      {edit && openSection === 'services' ? (
-                        <span style={{ position: 'absolute', top: 8, right: 8, display: 'flex', gap: 6 }}>
-                          <MiniIcon label="Change service image" icon="fa-pen" onClick={() => edit.openDialog({ kind: 'service-image', index: i })} />
-                          <MiniIcon label="Delete service" icon="fa-trash" tone="danger" onClick={() => void edit.removeService(i)} />
-                        </span>
-                      ) : null}
                     </div>
                     <div className="p-5">
                       {edit && openSection === 'services' ? (
@@ -479,23 +370,12 @@ export function PublicCardView({
         {offers.length > 0 && (
           <section id="mw-offers" className="mw-offers mw-section-padding" style={edit ? { position: 'relative', scrollMarginTop: BANNER_OFFSET } : undefined}>
             <EditSaveBar
-              enabled={Boolean(edit)}
+              enabled={false}
               editing={openSection === 'offers'}
               editLabel="Edit offers"
               onEdit={() => setOpenSection((current) => (current === 'offers' ? null : 'offers'))}
             >
             <h2 className="mw-section-title">Special Offers</h2>
-            {edit && openSection === 'offers' ? (
-              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
-                {(edit.offerCount ?? offers.length) >= 5 ? (
-                  <p className="text-sm text-textmain text-center" style={{ margin: 0 }}>You can add up to 5 special offers.</p>
-                ) : (
-                  <button type="button" style={sectionActionStyle} onClick={() => edit.openDialog({ kind: 'offer-add' })}>
-                    Add offer
-                  </button>
-                )}
-              </div>
-            ) : null}
             {offers.length === 0 ? (
               <p className="text-sm text-textmain text-center">No offers yet.</p>
             ) : (
@@ -514,7 +394,6 @@ export function PublicCardView({
                       />
                       {edit && openSection === 'offers' ? (
                         <span style={{ position: 'absolute', top: 8, right: 8, display: 'flex', gap: 6, zIndex: 2 }}>
-                          <MiniIcon label="Change offer image" icon="fa-pen" onClick={() => edit.openDialog({ kind: 'offer-image', index: i })} />
                           <MiniIcon label="Delete offer" icon="fa-trash" tone="danger" onClick={() => void edit.removeOffer(i)} />
                         </span>
                       ) : null}
@@ -577,23 +456,12 @@ export function PublicCardView({
         {products.length > 0 && (
           <section id="mw-products" className="mw-products mw-section-padding bg-cardbg/20" style={edit ? { position: 'relative', scrollMarginTop: BANNER_OFFSET } : undefined}>
             <EditSaveBar
-              enabled={Boolean(edit)}
+              enabled={false}
               editing={openSection === 'products'}
               editLabel="Edit products"
               onEdit={() => setOpenSection((current) => (current === 'products' ? null : 'products'))}
             >
             <h2 className="mw-section-title">Details &amp; Pricing</h2>
-            {edit && openSection === 'products' ? (
-              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
-                {(edit.productCount ?? products.length) >= 60 ? (
-                  <p className="text-sm text-textmain text-center" style={{ margin: 0 }}>You can add up to 60 products or services.</p>
-                ) : (
-                  <button type="button" style={sectionActionStyle} onClick={() => edit.openDialog({ kind: 'product-add' })}>
-                    Add product or service
-                  </button>
-                )}
-              </div>
-            ) : null}
             {products.length === 0 ? (
               <p className="text-sm text-textmain text-center">No products yet.</p>
             ) : (
@@ -616,7 +484,6 @@ export function PublicCardView({
                       />
                       {edit && openSection === 'products' ? (
                         <span style={{ position: 'absolute', top: 16, right: 16, display: 'flex', gap: 6 }}>
-                          <MiniIcon label="Change product image" icon="fa-pen" onClick={() => edit.openDialog({ kind: 'product-image', index: i })} />
                           <MiniIcon label="Delete product" icon="fa-trash" tone="danger" onClick={() => void edit.removeProduct(i)} />
                         </span>
                       ) : null}
@@ -669,11 +536,6 @@ export function PublicCardView({
         {videos.length > 0 && (
           <section id="mw-videos" className="mw-video-gallery mw-section-padding bg-cardbg/20" style={edit ? { position: 'relative', scrollMarginTop: BANNER_OFFSET } : undefined}>
             <h2 className="mw-section-title">Videos</h2>
-            {edit ? (
-              <span style={{ position: 'absolute', top: 12, right: 12 }}>
-                <MiniIcon label="Edit videos" icon="fa-pen" onClick={() => edit.openDialog({ kind: 'videos' })} />
-              </span>
-            ) : null}
             <div className="mw-grid-videos">
               {videos.map((v, idx) =>
                 v.playMode === 'iframe' ? (
@@ -714,26 +576,6 @@ export function PublicCardView({
         {gallery.length > 0 && (
           <section id="mw-gallery" className="mw-image-gallery mw-section-padding" style={edit ? { position: 'relative', scrollMarginTop: BANNER_OFFSET } : undefined}>
             <h2 className="mw-section-title">Image Gallery</h2>
-            {edit ? (
-              <span style={{ position: 'absolute', top: 12, right: 12 }}>
-                <MiniIcon
-                  label="Edit gallery"
-                  icon="fa-pen"
-                  onClick={() => setOpenSection((current) => (current === 'gallery' ? null : 'gallery'))}
-                />
-              </span>
-            ) : null}
-            {edit && openSection === 'gallery' ? (
-              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
-                {(edit.galleryCount ?? gallery.length) >= 10 ? (
-                  <p className="text-sm text-textmain text-center" style={{ margin: 0 }}>You can add up to 10 gallery images.</p>
-                ) : (
-                  <button type="button" style={sectionActionStyle} onClick={() => edit.openDialog({ kind: 'gallery-add' })}>
-                    Add image
-                  </button>
-                )}
-              </div>
-            ) : null}
             <div className="mw-grid-gallery">
               {gallery.map((src, i) =>
                 edit && openSection === 'gallery' ? (
@@ -781,11 +623,6 @@ export function PublicCardView({
         {paymentQrs.length > 0 && (
           <section id="mw-pay" className="mw-payment-qr mw-section-padding" style={edit ? { position: 'relative', scrollMarginTop: BANNER_OFFSET } : undefined}>
             <h2 className="mw-section-title">Payment Details</h2>
-            {edit ? (
-              <span style={{ position: 'absolute', top: 12, right: 12 }}>
-                <MiniIcon label="Edit payment details" icon="fa-pen" onClick={() => edit.openDialog({ kind: 'payment' })} />
-              </span>
-            ) : null}
             <div className="max-w-2xl mx-auto">
               <div className={`grid grid-cols-1 sm:grid-cols-2 ${paymentQrs.length >= 3 ? 'md:grid-cols-3' : ''} gap-6`}>
                 {paymentQrs.map((qr, i) => (
@@ -814,19 +651,12 @@ export function PublicCardView({
 
         <section id="mw-hours" className="mw-business-info mw-section-padding bg-cardbg/20" style={edit ? { position: 'relative', scrollMarginTop: BANNER_OFFSET } : undefined}>
           <EditSaveBar
-            enabled={Boolean(edit)}
+            enabled={false}
             editing={openSection === 'business'}
             editLabel="Edit business details"
             onEdit={() => setOpenSection((current) => (current === 'business' ? null : 'business'))}
           >
           <h2 className="mw-section-title">Business Hours</h2>
-          {edit ? (
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
-              <button type="button" style={sectionActionStyle} onClick={() => edit.openDialog({ kind: 'company' })}>
-                Business profile
-              </button>
-            </div>
-          ) : null}
           <div className="max-w-lg mx-auto">
             {edit && openSection === 'business' ? (
               <HoursField
@@ -853,11 +683,6 @@ export function PublicCardView({
               {fullAddress || (edit && openSection === 'business') ? (
                 <p>
                   Address: {fullAddress || 'Add address'}
-                  {edit && openSection === 'business' ? (
-                    <button type="button" style={{ ...sectionActionStyle, marginLeft: 8 }} onClick={() => edit.openDialog({ kind: 'address' })}>
-                      Edit address
-                    </button>
-                  ) : null}
                 </p>
               ) : null}
               {(edit && openSection === 'business') || gst ? (
@@ -916,40 +741,51 @@ export function PublicCardView({
       </div>
 
       <nav className="mw-sticky-nav">
-        <a href="#mw-hero" className="mw-nav-item active" data-section="mw-hero">
-          <i className="fas fa-home mw-nav-icon" />
-          <span>Home</span>
-        </a>
-        {services.length > 0 ? (
-          <a href="#mw-services" className="mw-nav-item" data-section="mw-services">
-            <i className="fas fa-concierge-bell mw-nav-icon" />
-            <span>Serv</span>
-          </a>
-        ) : null}
-        {offers.length > 0 ? (
-          <a href="#mw-offers" className="mw-nav-item" data-section="mw-offers">
-            <i className="fas fa-tags mw-nav-icon" />
-            <span>Offers</span>
-          </a>
-        ) : null}
-        {products.length > 0 ? (
-          <a href="#mw-products" className="mw-nav-item" data-section="mw-products">
-            <i className="fas fa-store mw-nav-icon" />
-            <span>Pricing</span>
-          </a>
-        ) : null}
-        {gallery.length > 0 ? (
-          <a href="#mw-gallery" className="mw-nav-item" data-section="mw-gallery">
-            <i className="fas fa-images mw-nav-icon" />
-            <span>Gallery</span>
-          </a>
-        ) : null}
-        {paymentQrs.length > 0 ? (
-          <a href="#mw-pay" className="mw-nav-item hidden sm:flex" data-section="mw-pay">
-            <i className="fas fa-qrcode mw-nav-icon" />
-            <span>Pay</span>
-          </a>
-        ) : null}
+        {savedNav ? (
+          savedNav.map((item) => (
+            <a key={item.id} href={item.href} className={`mw-nav-item${item.id === 'home' ? ' active' : ''}`} data-section={item.href.slice(1)}>
+              <i className={`fas ${item.icon} mw-nav-icon`} />
+              <span>{item.short}</span>
+            </a>
+          ))
+        ) : (
+          <>
+            <a href="#mw-hero" className="mw-nav-item active" data-section="mw-hero">
+              <i className="fas fa-home mw-nav-icon" />
+              <span>Home</span>
+            </a>
+            {services.length > 0 ? (
+              <a href="#mw-services" className="mw-nav-item" data-section="mw-services">
+                <i className="fas fa-concierge-bell mw-nav-icon" />
+                <span>Serv</span>
+              </a>
+            ) : null}
+            {offers.length > 0 ? (
+              <a href="#mw-offers" className="mw-nav-item" data-section="mw-offers">
+                <i className="fas fa-tags mw-nav-icon" />
+                <span>Offers</span>
+              </a>
+            ) : null}
+            {products.length > 0 ? (
+              <a href="#mw-products" className="mw-nav-item" data-section="mw-products">
+                <i className="fas fa-store mw-nav-icon" />
+                <span>Pricing</span>
+              </a>
+            ) : null}
+            {gallery.length > 0 ? (
+              <a href="#mw-gallery" className="mw-nav-item" data-section="mw-gallery">
+                <i className="fas fa-images mw-nav-icon" />
+                <span>Gallery</span>
+              </a>
+            ) : null}
+            {paymentQrs.length > 0 ? (
+              <a href="#mw-pay" className="mw-nav-item hidden sm:flex" data-section="mw-pay">
+                <i className="fas fa-qrcode mw-nav-icon" />
+                <span>Pay</span>
+              </a>
+            ) : null}
+          </>
+        )}
       </nav>
 
       {whatsapp ? (

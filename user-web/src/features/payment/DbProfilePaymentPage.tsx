@@ -363,8 +363,7 @@ export function DbProfilePaymentPage() {
       {!loading && page?.complimentaryFirst && !page.alreadyPaid ? (
         <div className="px-6 py-10 text-center">
           <p className="text-[#166534]">
-            Your first DB Profile is complimentary
-            {(session.rolePrefix || '').toUpperCase() === 'FRP' ? ' for lifetime' : ' for one year'}. No payment is required.
+            Your first DB Profile is complimentary for one year. No payment is required.
           </p>
           {error ? <p className="mt-3 text-sm text-[#B91C1C]">{error}</p> : null}
           <button

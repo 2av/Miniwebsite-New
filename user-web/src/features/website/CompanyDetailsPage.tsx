@@ -53,6 +53,7 @@ export function CompanyDetailsPage() {
           const pascal = key.charAt(0).toUpperCase() + key.slice(1)
           next[key] = String(pickVal(raw, key, pascal) ?? '')
         }
+        next.district = String(pickVal(raw, 'district', 'District') ?? '')
         setForm(next)
         setAboutUs(String(pickVal(raw, 'aboutUs', 'AboutUs') ?? ''))
         setBusinessHours(String(pickVal(raw, 'businessHours', 'BusinessHours') ?? ''))

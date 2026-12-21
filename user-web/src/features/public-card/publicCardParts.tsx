@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { useProfileEdit } from '@/features/website/profileEditContext'
+import { PROFILE_STEPS } from '@/features/website/profileEditorUi'
 
 export type PublicCardViewer = {
   status?: string
@@ -218,7 +220,7 @@ export function absHttp(url: string) {
   return /^https?:\/\//i.test(u) ? u : `https://${u}`
 }
 
-export const BANNER_OFFSET = 76
+export const BANNER_OFFSET = 16
 
 export function withUploadVersion(url: string, version: number) {
   if (!url || version <= 0) return url
@@ -233,213 +235,154 @@ export function scrollToSection(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-export type BannerJump = {
-  id: string
-  label: string
-  present: boolean
-  onMissing?: () => void
-}
-
-export function EditorBanner({ jumps }: { jumps: BannerJump[] }) {
+export function EditorBanner() {
   const edit = useProfileEdit()
-  const [active, setActive] = useState('mw-hero')
-  const [canScrollLeft, setCanScrollLeft] = useState(false)
-  const [canScrollRight, setCanScrollRight] = useState(false)
-  const menuRef = useRef<HTMLDivElement>(null)
-  const jumpKey = jumps.map((item) => `${item.id}:${item.present ? 1 : 0}`).join('|')
+  const [menuOpen, setMenuOpen] = useState(false)
 
   useEffect(() => {
-    const ids = ['mw-hero', ...jumpKey.split('|').filter(Boolean).map((part) => part.split(':')[0])]
-    const onScroll = () => {
-      let current = 'mw-hero'
-      for (const id of ids) {
-        const node = document.getElementById(id)
-        if (!node) continue
-        if (node.getBoundingClientRect().top <= BANNER_OFFSET + 24) current = id
-      }
-      setActive(current)
-    }
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [jumpKey])
-
-  useEffect(() => {
-    const menu = menuRef.current
-    if (!menu) return
-    const update = () => {
-      const max = menu.scrollWidth - menu.clientWidth
-      setCanScrollLeft(menu.scrollLeft > 4)
-      setCanScrollRight(max - menu.scrollLeft > 4)
-    }
-    update()
-    menu.addEventListener('scroll', update, { passive: true })
-    const observer = new ResizeObserver(update)
-    observer.observe(menu)
+    document.body.classList.add('mw-profile-editing')
     return () => {
-      menu.removeEventListener('scroll', update)
-      observer.disconnect()
+      document.body.classList.remove('mw-profile-editing')
     }
-  }, [jumpKey])
+  }, [])
 
   useEffect(() => {
-    const menu = menuRef.current
-    const chip = menu?.querySelector<HTMLElement>(`[data-jump="${active}"]`)
-    if (!menu || !chip) return
-    const left = chip.offsetLeft - menu.clientWidth / 2 + chip.offsetWidth / 2
-    menu.scrollTo({ left: Math.max(0, left), behavior: 'smooth' })
-  }, [active])
+    if (!menuOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      setMenuOpen(false)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [menuOpen])
 
-  const nudgeMenu = (direction: -1 | 1) => {
-    const menu = menuRef.current
-    if (!menu) return
-    menu.scrollBy({ left: direction * Math.max(160, menu.clientWidth * 0.65), behavior: 'smooth' })
+  const chooseStep = (index: number) => {
+    setMenuOpen(false)
+    edit?.openStep(index)
   }
 
-  const go = (item: BannerJump) => {
-    if (!item.present) item.onMissing?.()
-    window.setTimeout(() => scrollToSection(item.id), item.present ? 0 : 80)
-  }
-
-  return (
-    <header
-      className="mw-editor-banner"
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        zIndex: 64,
-        display: 'block',
-        minHeight: 64,
-        overflow: 'visible',
-        background: 'linear-gradient(180deg, rgba(22, 12, 48, 0.96), rgba(42, 22, 86, 0.94))',
-        backdropFilter: 'blur(18px)',
-        borderBottom: '1px solid rgba(244, 214, 154, 0.28)',
-        boxShadow: '0 12px 32px rgba(16, 8, 36, 0.35)',
-        fontFamily: 'Poppins, Inter, sans-serif',
-      }}
-    >
-      <style>{'.mw-editor-jumps::-webkit-scrollbar{display:none}'}</style>
-      <div
-        ref={menuRef}
-        className="mw-editor-jumps"
-        aria-label="Profile sections"
-        style={{
-          display: 'flex',
-          flexWrap: 'nowrap',
-          alignItems: 'center',
-          gap: 8,
-          width: '100%',
-          maxWidth: '100vw',
-          minWidth: 0,
-          padding: `12px ${canScrollRight ? 44 : 16}px 12px ${canScrollLeft ? 44 : 16}px`,
-          boxSizing: 'border-box',
-          overflowX: 'auto',
-          overflowY: 'hidden',
-          WebkitOverflowScrolling: 'touch',
-          touchAction: 'pan-x',
-          overscrollBehaviorX: 'contain',
-          scrollbarWidth: 'none',
-        }}
-      >
-        <div style={{ display: 'flex', flexWrap: 'nowrap', alignItems: 'center', gap: 8, width: 'max-content', paddingRight: 8 }}>
-          <Link to="/dashboard" style={bannerActionStyle}>
-            Dashboard
-          </Link>
-          <button
-            type="button"
-            style={{ ...bannerActionStyle, border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}
-            onClick={() => edit?.openThemeDrawer()}
-          >
-            Change theme
-          </button>
-          <span style={{ width: 1, height: 22, flex: '0 0 auto', background: 'rgba(255,255,255,0.16)' }} />
-          <button type="button" data-jump="mw-hero" style={jumpStyle(active === 'mw-hero')} onClick={() => scrollToSection('mw-hero')}>
-            Home
-          </button>
-          {jumps.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              data-jump={item.id}
-              style={jumpStyle(active === item.id, !item.present)}
-              onClick={() => go(item)}
-            >
-              {item.present ? item.label : `Add ${item.label.toLowerCase()}`}
-            </button>
-          ))}
-        </div>
+  return createPortal(
+    <>
+      <style>{`
+        body.mw-profile-editing {
+          --mw-edit-nav: 0px;
+          --mw-edit-top: 0px;
+        }
+        body.mw-profile-editing .mw-sticky-nav { left: 0; right: 0; }
+        .mw-edit-tools {
+          position: fixed;
+          top: 12px;
+          right: 12px;
+          z-index: 96;
+          display: flex;
+          gap: 8px;
+          margin: 0;
+          pointer-events: none;
+        }
+        .mw-edit-tools a,
+        .mw-edit-tools button { pointer-events: auto; }
+        .mw-edit-tools a,
+        .mw-edit-tools button {
+          width: 40px;
+          height: 40px;
+          display: grid;
+          place-items: center;
+          border-radius: 12px;
+          border: 1px solid #e9e3ff;
+          background: #fff;
+          color: #6C2EFF;
+          box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
+          cursor: pointer;
+          text-decoration: none;
+        }
+        .mw-edit-tools button[aria-expanded="true"] { background: #6C2EFF; color: #fff; }
+        .mw-step-menu-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 94;
+          border: 0;
+          padding: 0;
+          background: rgba(15, 23, 42, 0.28);
+          cursor: pointer;
+        }
+        .mw-step-menu {
+          position: fixed;
+          top: 64px;
+          right: 12px;
+          z-index: 95;
+          width: min(360px, calc(100vw - 24px));
+          max-height: calc(100vh - 80px);
+          overflow: auto;
+          padding: 12px;
+          border-radius: 16px;
+          background: #fff;
+          box-shadow: 0 18px 48px rgba(15, 23, 42, 0.22);
+          font-family: Poppins, Inter, sans-serif;
+        }
+        .mw-step-menu h2 { margin: 4px 8px 10px; font-size: 14px; color: #312e81; }
+        .mw-step-menu button {
+          display: flex;
+          align-items: flex-start;
+          gap: 10px;
+          width: 100%;
+          margin: 0 0 6px;
+          padding: 10px 12px;
+          border: 1px solid transparent;
+          border-radius: 12px;
+          background: transparent;
+          color: #334155;
+          font: inherit;
+          font-size: 13px;
+          font-weight: 650;
+          line-height: 1.35;
+          text-align: left;
+          cursor: pointer;
+        }
+        .mw-step-menu button span {
+          width: 24px;
+          height: 24px;
+          flex: 0 0 auto;
+          display: grid;
+          place-items: center;
+          border-radius: 999px;
+          background: #f5f3ff;
+          color: #6C2EFF;
+          font-size: 12px;
+        }
+        .mw-step-menu button.is-current,
+        .mw-step-menu button:hover { background: #f5f3ff; border-color: #ddd6fe; color: #5b21b6; }
+      `}</style>
+      <div className="mw-edit-tools">
+        <button type="button" aria-label="Edit profile steps" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+            <path d="M13.5 6.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.8" />
+          </svg>
+        </button>
+        <Link to="/dashboard" aria-label="Home">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-8.5z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+          </svg>
+        </Link>
       </div>
-      {canScrollLeft ? (
-        <button type="button" aria-label="Scroll menu left" style={menuArrowStyle('left')} onClick={() => nudgeMenu(-1)}>
-          <i className="fas fa-chevron-left" />
-        </button>
+      {menuOpen ? (
+        <>
+          <button type="button" className="mw-step-menu-backdrop" aria-label="Close steps" onClick={() => setMenuOpen(false)} />
+          <aside className="mw-step-menu" role="dialog" aria-label="Profile steps">
+            <h2>Edit profile</h2>
+            {PROFILE_STEPS.map((label, index) => (
+              <button key={label} type="button" className={edit?.editorStep === index ? 'is-current' : undefined} onClick={() => chooseStep(index)}>
+                <span>{index + 1}</span>
+                {label}
+              </button>
+            ))}
+          </aside>
+        </>
       ) : null}
-      {canScrollRight ? (
-        <button type="button" aria-label="Scroll menu right" style={menuArrowStyle('right')} onClick={() => nudgeMenu(1)}>
-          <i className="fas fa-chevron-right" />
-        </button>
-      ) : null}
-    </header>
+    </>,
+    document.body,
   )
-}
-
-export function menuArrowStyle(side: 'left' | 'right'): CSSProperties {
-  return {
-    position: 'absolute',
-    top: '50%',
-    transform: 'translateY(-50%)',
-    [side]: 8,
-    width: 30,
-    height: 30,
-    borderRadius: '50%',
-    border: '1px solid rgba(244, 214, 154, 0.7)',
-    background: 'linear-gradient(180deg, #f8e7c0, #e2c27a)',
-    color: '#2c1a08',
-    display: 'grid',
-    placeItems: 'center',
-    cursor: 'pointer',
-    zIndex: 2,
-    padding: 0,
-    fontSize: 12,
-    boxShadow: '0 4px 14px rgba(0,0,0,0.28)',
-  }
-}
-
-export const bannerActionStyle = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  height: 36,
-  padding: '0 14px',
-  borderRadius: 999,
-  background: 'linear-gradient(180deg, #f8e7c0, #e2c27a)',
-  color: '#2c1a08',
-  textDecoration: 'none',
-  fontSize: 13,
-  fontWeight: 700,
-  letterSpacing: '0.01em',
-  whiteSpace: 'nowrap',
-  flex: '0 0 auto',
-  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.65)',
-} as const
-
-export function jumpStyle(active: boolean, missing = false): CSSProperties {
-  return {
-    height: 34,
-    padding: '0 12px',
-    borderRadius: 999,
-    border: missing ? '1px solid rgba(255, 138, 138, 0.8)' : active ? '1px solid #f4d69a' : '1px solid rgba(255,255,255,0.14)',
-    background: missing ? 'rgba(255, 82, 82, 0.14)' : active ? 'rgba(244, 214, 154, 0.2)' : 'rgba(255,255,255,0.06)',
-    color: missing ? '#ff8d8d' : '#fff',
-    fontFamily: 'Poppins, Inter, sans-serif',
-    fontSize: 12.5,
-    fontWeight: 600,
-    letterSpacing: '0.01em',
-    whiteSpace: 'nowrap',
-    cursor: 'pointer',
-    flex: '0 0 auto',
-  }
 }
 
 export const sectionActionStyle = {

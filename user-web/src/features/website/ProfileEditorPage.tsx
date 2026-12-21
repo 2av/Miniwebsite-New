@@ -12,6 +12,7 @@ import {
 import type { OwnerData } from '@/features/website/profileEditorModel'
 import { textOf, field, boolField, asRecords, companyFrom, readService, readProduct, readOffer, readGallery, withName, visibleOffers, visibleGallery, messageOf, ThemeDrawer } from '@/features/website/profileEditorModel'
 import { EditorDialogs } from '@/features/website/ProfileEditorDialogs'
+import { EditorChrome, stepForDialogKind } from '@/features/website/profileEditorUi'
 export function ProfileEditorPage() {
   const { cardId, email } = useOutletContext<WebsiteOutletContext>()
   const [data, setData] = useState<OwnerData | null>(null)
@@ -20,6 +21,7 @@ export function ProfileEditorPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [dialog, setDialog] = useState<DialogRequest | null>(null)
   const [themeOpen, setThemeOpen] = useState(false)
+  const [editorStep, setEditorStep] = useState<number | null>(null)
   const dataRef = useRef<OwnerData | null>(null)
   const chain = useRef(Promise.resolve())
   dataRef.current = data
@@ -122,12 +124,34 @@ export function ProfileEditorPage() {
     }
     return {
       revision,
+      cardId,
       company: data.company,
       offerCount: data.offers.length,
       productCount: data.products.length,
       galleryCount: data.gallery.length,
-      openDialog: setDialog,
-      openThemeDrawer: () => setThemeOpen(true),
+      editorStep,
+      openDialog: (request) => {
+        setEditorStep(stepForDialogKind(request.kind))
+        setThemeOpen(false)
+        setDialog(request)
+      },
+      openThemeDrawer: () => {
+        setEditorStep(7)
+        setDialog(null)
+        setThemeOpen(true)
+      },
+      openStep: (index) => {
+        const step = Math.min(7, Math.max(0, index))
+        setEditorStep(step)
+        if (step === 7) {
+          setDialog(null)
+          setThemeOpen(true)
+          return
+        }
+        const kind = (['identity', 'company', 'catalogue', 'offers', 'appointment', 'gallery-add', 'social'] as const)[step]
+        setThemeOpen(false)
+        setDialog((current) => (current?.kind === kind && current.surface === 'page' ? current : { kind, surface: 'page' }))
+      },
       uploadCompanyImage: (kind, file, onProgress) =>
         runExclusive(async () => {
           await websiteApi.uploadCompanyImage(cardId, email, kind, file, onProgress)
@@ -240,7 +264,7 @@ export function ProfileEditorPage() {
     }
     // refresh closes over load, which is stable for cardId/email
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cardId, email, data, revision])
+  }, [cardId, email, data, revision, editorStep])
 
   if (!cardId) return null
   if (error) {
@@ -265,7 +289,12 @@ export function ProfileEditorPage() {
         open={themeOpen}
         cardId={cardId}
         email={email}
-        onClose={() => setThemeOpen(false)}
+        slug={data.slug}
+        businessName={[data.company.firstName, data.company.lastName].filter(Boolean).join(' ') || data.slug}
+        onClose={() => {
+          setThemeOpen(false)
+          void refresh()
+        }}
         onApplied={refresh}
       />
       {notice ? (
@@ -289,19 +318,25 @@ export function ProfileEditorPage() {
         </div>
       ) : null}
       {dialog ? (
-        <EditorDialogs
-          request={dialog}
-          cardId={cardId}
-          email={email}
-          data={data}
-          onClose={() => setDialog(null)}
-          onSaved={async () => {
-            setDialog(null)
-            await refresh()
-          }}
-          onRefresh={refresh}
-          onError={(message) => setNotice(message)}
-        />
+        <EditorChrome mode={dialog.surface === 'page' ? 'page' : 'modal'} step={stepForDialogKind(dialog.kind)}>
+          <EditorDialogs
+            key={`${dialog.kind}-${'index' in dialog ? dialog.index : ''}`}
+            request={dialog}
+            cardId={cardId}
+            email={email}
+            data={data}
+            onClose={() => {
+              setDialog(null)
+              void refresh()
+            }}
+            onSaved={async () => {
+              setDialog(null)
+              await refresh()
+            }}
+            onRefresh={refresh}
+            onError={(message) => setNotice(message)}
+          />
+        </EditorChrome>
       ) : null}
     </ProfileEditProvider>
   )
