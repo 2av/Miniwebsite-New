@@ -40,6 +40,7 @@ type Plan = {
   perMonthApprox?: number | null
   badge?: string | null
   lockLabel?: string | null
+  partnerDiscount: number
 }
 
 type PageData = {
@@ -80,6 +81,7 @@ function normalizePlan(raw: unknown): Plan {
     perMonthApprox: pick(r, 'perMonthApprox', 'PerMonthApprox') as number | null,
     badge: (pick(r, 'badge', 'Badge') as string | null) || null,
     lockLabel: (pick(r, 'lockLabel', 'LockLabel') as string | null) || null,
+    partnerDiscount: num(pick(r, 'partnerDiscount', 'PartnerDiscount')),
   }
 }
 
@@ -196,7 +198,16 @@ export function DbProfilePaymentPage() {
   const plan = page?.plans.find((p) => p.id === planId) ?? null
   const sellerState = page?.sellerState || 'Haryana'
   const quote = useMemo(
-    () => (plan ? quoteFromOffered(plan.offeredPrice, promoDiscount, state, sellerState, qrStand ? QR_STAND : 0) : null),
+    () =>
+      plan
+        ? quoteFromOffered(
+            plan.offeredPrice,
+            promoDiscount + plan.partnerDiscount,
+            state,
+            sellerState,
+            qrStand ? QR_STAND : 0,
+          )
+        : null,
     [plan, promoDiscount, state, sellerState, qrStand],
   )
 
@@ -525,6 +536,12 @@ export function DbProfilePaymentPage() {
               My Order
             </span>
           </label>
+
+          {plan && plan.partnerDiscount > 0 ? (
+            <p className="text-sm text-[#166534]">
+              A referral discount of {wholeInr(plan.partnerDiscount)} is included for the {plan.validityLabel} plan.
+            </p>
+          ) : null}
 
           {quote ? <QuoteBox quote={quote} /> : null}
 

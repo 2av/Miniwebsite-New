@@ -23,7 +23,8 @@ public record MembershipCheckoutPageDto(
     string SellerState,
     DbProfileBillingDto Billing,
     IReadOnlyList<DbProfilePlanDto> Plans,
-    string RolePrefix);
+    string RolePrefix,
+    decimal PartnerDiscount = 0);
 
 public record MembershipCheckoutRequest(
     string Email,
@@ -93,6 +94,10 @@ public class MembershipCheckoutService : IMembershipCheckoutService
                 or OnboardingStage.Approved
                 or OnboardingStage.ReadyToSell;
 
+        var partnerDiscount = plan == null
+            ? 0
+            : await _earnings.CheckoutPartnerDiscountAsync(user.Id, plan.PlanName, plan.PlanCategory, plan.OfferedPrice, ct);
+
         return ApiResult<MembershipCheckoutPageDto>.Ok(new MembershipCheckoutPageDto(
             OnboardingAccess.MembershipFeeLabel(user.AssignedRole?.Prefix),
             paid && user.OnboardingStage != OnboardingStage.PaymentDue && user.OnboardingStage != OnboardingStage.AccountOnly,
@@ -107,7 +112,8 @@ public class MembershipCheckoutService : IMembershipCheckoutService
                 user.Address.Pincode ?? "",
                 user.Address.Gst ?? ""),
             plans.Select(ToPlan).ToList(),
-            user.AssignedRole?.Prefix ?? ""));
+            user.AssignedRole?.Prefix ?? "",
+            partnerDiscount));
     }
 
     public async Task<ApiResult<decimal>> ApplyPromoAsync(MembershipPromoRequest request, CancellationToken ct = default)
@@ -139,8 +145,10 @@ public class MembershipCheckoutService : IMembershipCheckoutService
 
         var promo = await _promos.PromoDiscountForAsync(user.Email, plan.OfferedPrice, request.PromoCode, ct);
         if (!promo.Success) return ApiResult<DbProfileCheckoutResultDto>.Fail(promo.Message ?? "Unable to apply this promo code.");
+        var partner = await _earnings.CheckoutPartnerDiscountAsync(
+            user.Id, plan.PlanName, plan.PlanCategory, plan.OfferedPrice, ct);
 
-        var quote = Quote(plan.OriginalPrice, plan.OfferedPrice, promo.Data, request.State);
+        var quote = Quote(plan.OriginalPrice, plan.OfferedPrice, promo.Data, partner, request.State);
         if (quote.FinalTotal <= 0)
             return ApiResult<DbProfileCheckoutResultDto>.Fail("This plan does not have a payable amount.");
 
@@ -267,7 +275,7 @@ public class MembershipCheckoutService : IMembershipCheckoutService
             EmailLibraryMessages.PaymentSuccess(
                 user.FirstName,
                 invoice,
-                _mail.Page("dashboard/invoices/" + invoice.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                _mail.Page("tax-invoice"),
                 EmailLibraryMessages.Paragraph(
                     "Your membership payment is confirmed. Document verification is now open in your Dashboard.")),
             EmailReplyMailbox.Billing,
@@ -318,7 +326,8 @@ public class MembershipCheckoutService : IMembershipCheckoutService
         if (coupon != null) coupon.CurrentUsage += 1;
     }
 
-    private static DbProfileQuoteDto Quote(decimal originalPrice, decimal offeredPrice, decimal promoDiscount, string? state)
+    private static DbProfileQuoteDto Quote(
+        decimal originalPrice, decimal offeredPrice, decimal promoDiscount, decimal partnerDiscount, string? state)
     {
         var original = Round2(originalPrice);
         var offered = Round2(offeredPrice);
@@ -326,14 +335,17 @@ public class MembershipCheckoutService : IMembershipCheckoutService
         var promo = Round2(promoDiscount);
         if (promo < 0) promo = 0;
         if (promo > offered) promo = offered;
-        var sub = Round2(offered - promo);
+        var partner = Round2(partnerDiscount);
+        if (partner < 0) partner = 0;
+        if (partner > offered - promo) partner = offered - promo;
+        var sub = Round2(offered - promo - partner);
         var intra = string.Equals(state?.Trim(), DbProfileCheckoutService.SellerState, StringComparison.OrdinalIgnoreCase);
         var cgst = intra ? Round2(sub * CgstRate) : 0;
         var sgst = intra ? Round2(sub * SgstRate) : 0;
         var igst = intra ? 0 : Round2(sub * IgstRate);
         return new DbProfileQuoteDto(
             original,
-            Round2(original - offered + promo),
+            Round2(original - offered + promo + partner),
             promo,
             sub,
             cgst,

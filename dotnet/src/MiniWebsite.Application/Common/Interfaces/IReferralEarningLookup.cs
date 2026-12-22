@@ -9,6 +9,9 @@ public interface IReferralEarningLookup
     /// </summary>
     Task<decimal> GetSignupEarningAsync(int? referrerUserId, string planCategory, CancellationToken ct = default);
 
+    /// <summary>Fixed earning for each active plan in <paramref name="planCategory"/>, shortest validity first.</summary>
+    Task<IReadOnlyList<PlanEarningDto>> GetPlanEarningsAsync(int? referrerUserId, string planCategory, CancellationToken ct = default);
+
     /// <summary>
     /// Sets a still-open referral earning to the referrer's commission for the plan that was paid.
     /// Leaves the row unchanged when a payout has started or that role has no earning on the plan.
@@ -28,3 +31,5 @@ public interface IReferralEarningLookup
     /// </summary>
     Task<string?> PriceOpenPaidEarningsAsync(CancellationToken ct = default);
 }
+
+public record PlanEarningDto(int Years, string PlanName, int? ValidityMonths, decimal EarningAmount);

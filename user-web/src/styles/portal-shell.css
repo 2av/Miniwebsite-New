@@ -1902,6 +1902,12 @@ select.form-control.mw-input {
   opacity: 0.7;
 }
 
+.sb-refer-limit {
+  margin: -2px 0 10px;
+  color: #64748b;
+  font-size: 12px;
+}
+
 .sb-refer-status {
   margin: 12px 0 0;
   font-size: 13px;
@@ -2467,6 +2473,45 @@ main.Dashboard #dashboardTableWrap table#ReferredUsers td {
   font-weight: 600;
 }
 .dv-check input { width: 18px; height: 18px; margin-top: 2px; accent-color: #6c2eff; }
+
+.dv-comment {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  box-shadow: var(--mw-shadow-card);
+  padding: 16px 18px;
+  max-width: 980px;
+}
+.dv-comment h2 { margin: 0 0 6px; font-size: 16px; color: #1f2937; }
+.dv-comment-form { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.dv-comment-form label { font-size: 13px; font-weight: 600; color: #1f2937; }
+.dv-comment-form textarea {
+  width: 100%;
+  min-height: 96px;
+  border: 1px solid #d1d5db;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font: inherit;
+  color: #1f2937;
+  resize: vertical;
+}
+.dv-comment-form textarea:focus { outline: 2px solid #6c2eff; border-color: #6c2eff; }
+.dv-comment-file { display: flex; flex-direction: column; gap: 6px; }
+.dv-comment-file em { font-style: normal; color: #64748b; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+.dv-comment-file button { border: 0; background: none; color: #6c2eff; font-weight: 600; cursor: pointer; padding: 0; }
+.dv-comment-send {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--sb-gradient);
+  color: #fff;
+  font-weight: 600;
+}
+.dv-comment-send:disabled { opacity: 0.65; }
+.dv-comment-notice { margin: 0; color: #1f2937; font-size: 13px; }
+.dv-thread-list a { color: #6c2eff; font-weight: 600; }
 
 .dv-submit {
   width: 100%;

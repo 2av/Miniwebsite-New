@@ -6,6 +6,8 @@ public record CheckNameResponse(bool Available, string Slug, string? Message);
 
 public record ThemeDto(string? DCss);
 public record UpdateThemeRequest(string DCss);
+public record DesignLayoutDto(string? DesignLayout);
+public record UpdateDesignLayoutRequest(string? DesignLayout);
 public record ThemeCatalogItemDto(int Number, string Name, string CssValue, string? PreviewImageUrl);
 
 public record CompanyDetailsDto(
@@ -17,9 +19,10 @@ public record CompanyDetailsDto(
     string? LogoUrl, string? HeroImageUrl,
     string BusinessProfileType, string BusinessType, string BusinessOperationArea, string? BusinessOperationLocations,
     bool AppointmentBookingEnabled = false,
-    string? District = null);
+    string? District = null,
+    string? AppointmentConfig = null);
 
-public record UpdateAppointmentBookingRequest(bool Enabled);
+public record UpdateAppointmentBookingRequest(bool? Enabled = null, string? Config = null);
 
 /// <summary>
 /// Image fields are filenames returned by the (future) PHP upload endpoint — not binary.
@@ -49,6 +52,24 @@ public record UpdatePaymentDetailsRequest(
 
 public record VideosDto(IReadOnlyList<string?> Urls);
 public record UpdateVideosRequest(IReadOnlyList<string?> Urls);
+
+public record ProductCategoryOptionDto(
+    int Id,
+    string Name,
+    string? Slug,
+    string? BusinessCategory,
+    string? BusinessHeading,
+    string? BusinessProfileType,
+    int DirectoryPriority);
+
+public record ProductCategoryListDto(
+    string? BusinessCategory,
+    string? SecondaryBusinessCategory,
+    bool Filtered,
+    int Page,
+    int PageSize,
+    int TotalCount,
+    IReadOnlyList<ProductCategoryOptionDto> Categories);
 
 public record ProductDto(
     int Id, string CardId, int UserId, string? ProductName, int? ProductCategory, string? CategorySource,

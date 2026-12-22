@@ -29,14 +29,20 @@ export const websiteApi = {
   putTheme: (cardId: number, email: string, dCss: string) =>
     apiSend('put', `/api/v1/digi-cards/${cardId}/theme?ownerEmail=${encodeURIComponent(email)}`, { dCss }),
 
+  getDesignLayout: (cardId: number, email: string) =>
+    apiGet<Record<string, unknown>>(`/api/v1/digi-cards/${cardId}/design-layout`, ownerQS(email)),
+
+  putDesignLayout: (cardId: number, email: string, designLayout: string) =>
+    apiSend('put', `/api/v1/digi-cards/${cardId}/design-layout?ownerEmail=${encodeURIComponent(email)}`, { designLayout }),
+
   getCompany: (cardId: number, email: string) =>
     apiGet<Record<string, unknown>>(`/api/v1/digi-cards/${cardId}/company-details`, ownerQS(email)),
 
   putCompany: (cardId: number, email: string, body: Record<string, unknown>) =>
     apiSend('put', `/api/v1/digi-cards/${cardId}/company-details?ownerEmail=${encodeURIComponent(email)}`, body),
 
-  putAppointmentBooking: (cardId: number, email: string, enabled: boolean) =>
-    apiSend('put', `/api/v1/digi-cards/${cardId}/appointment-booking?ownerEmail=${encodeURIComponent(email)}`, { enabled }),
+  putAppointmentBooking: (cardId: number, email: string, body: { enabled?: boolean; config?: string }) =>
+    apiSend('put', `/api/v1/digi-cards/${cardId}/appointment-booking?ownerEmail=${encodeURIComponent(email)}`, body),
 
   uploadCompanyImage: (cardId: number, email: string, kind: 'logo' | 'hero', file: File, onProgress?: (percent: number) => void) => {
     const form = new FormData()
@@ -69,6 +75,19 @@ export const websiteApi = {
 
   putVideos: (cardId: number, email: string, urls: (string | null)[]) =>
     apiSend('put', `/api/v1/digi-cards/${cardId}/videos?ownerEmail=${encodeURIComponent(email)}`, { urls }),
+
+  listProductCategories: (
+    cardId: number,
+    email: string,
+    query?: { businessCategory?: string; search?: string; page?: number; pageSize?: number },
+  ) =>
+    apiGet<Record<string, unknown>>(`/api/v1/digi-cards/${cardId}/product-categories`, {
+      ...ownerQS(email),
+      businessCategory: query?.businessCategory || undefined,
+      search: query?.search || undefined,
+      page: query?.page || 1,
+      pageSize: query?.pageSize || 20,
+    }),
 
   listProducts: (cardId: number, email: string) =>
     apiGet<unknown[]>(`/api/v1/digi-cards/${cardId}/products`, ownerQS(email)),

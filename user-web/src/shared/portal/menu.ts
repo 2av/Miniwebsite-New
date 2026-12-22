@@ -17,6 +17,7 @@ export type PortalFeature =
   | 'customers'
   | 'marketing'
   | 'id-card'
+  | 'appointments'
 
 export type PortalMenuItem = {
   id: string
@@ -45,16 +46,18 @@ const ITEMS: Record<PortalFeature, PortalMenuItem> = {
     url: '/tax-invoice',
   },
   customers: { id: 'customers', label: 'Customer Manager', icon: 'fa-users', url: '/customer-manager' },
+  appointments: { id: 'appointments', label: 'Appointment', icon: 'fa-calendar-check-o', url: '/appointments' },
   marketing: { id: 'marketing', label: 'Marketing Resources', icon: 'fa-bullhorn', url: '/kit' },
   'id-card': { id: 'id-card', label: 'ID Card', icon: 'fa-id-card', url: '/id-card' },
 }
 
 const PARTNER_MENU: PortalFeature[] = [
   'dashboard',
-  'verification',
   'tax-invoice',
+  'verification',
   'referral',
   'customers',
+  'appointments',
   'id-card',
   'marketing',
 ]
@@ -64,14 +67,14 @@ const PARTNER_MENU: PortalFeature[] = [
  * Must stay aligned with `PortalMenu.cs`.
  */
 const MENU_BY_PREFIX: Record<UserTypePrefix, PortalFeature[]> = {
-  SBU: ['dashboard', 'verification', 'referral', 'customers', 'tax-invoice', 'marketing'],
-  SBPU: ['dashboard'],
+  SBU: ['dashboard', 'tax-invoice', 'verification', 'referral', 'customers', 'appointments', 'marketing'],
+  SBPU: ['dashboard', 'appointments'],
   FRP: PARTNER_MENU,
   DMP: PARTNER_MENU,
   PSP: PARTNER_MENU,
   SMP: PARTNER_MENU,
   FSP: PARTNER_MENU,
-  FST: ['dashboard', 'sales', 'customers', 'id-card', 'marketing'],
+  FST: ['dashboard', 'verification', 'sales', 'customers', 'appointments', 'id-card', 'marketing'],
 }
 
 export function normalizeRolePrefix(prefix?: string | null): UserTypePrefix | null {
@@ -81,19 +84,53 @@ export function normalizeRolePrefix(prefix?: string | null): UserTypePrefix | nu
 
 export type OnboardingGate = {
   stage?: string | null
-  referralEligibleAt?: string | null
+  documentVerificationEligibleAt?: string | null
 }
 
-const STAGE_GATED = new Set<UserTypePrefix>(['SBU', 'DMP', 'FSP', 'PSP', 'FRP'])
+const STAGE_GATED = new Set<UserTypePrefix>(['SBU', 'DMP', 'FSP', 'PSP', 'FRP', 'SMP', 'FST'])
 
-function referralUnlocked(gate?: OnboardingGate | null) {
-  if (!gate?.referralEligibleAt) return false
-  const at = Date.parse(gate.referralEligibleAt)
+const LOCK_UNTIL_APPROVED: Record<UserTypePrefix, PortalFeature[]> = {
+  SBU: ['referral', 'customers', 'marketing'],
+  SBPU: [],
+  FRP: ['referral', 'customers', 'id-card', 'marketing'],
+  DMP: ['referral', 'customers', 'id-card', 'marketing'],
+  PSP: ['referral', 'customers', 'id-card', 'marketing'],
+  SMP: ['referral', 'customers', 'id-card', 'marketing'],
+  FSP: ['referral', 'customers', 'id-card', 'marketing'],
+  FST: ['sales', 'customers', 'id-card', 'marketing'],
+}
+
+function documentsApproved(stage: string) {
+  return stage === 'Approved' || stage === 'Ready to sell'
+}
+
+function sbuLaterMenuVisible(gate?: OnboardingGate | null) {
+  const stage = (gate?.stage || 'Ready to sell').trim()
+  if (
+    stage === 'Document verification' ||
+    stage === 'Waiting for review' ||
+    documentsApproved(stage)
+  )
+    return true
+  if (!gate?.documentVerificationEligibleAt) return false
+  const at = Date.parse(gate.documentVerificationEligibleAt)
   return !Number.isNaN(at) && Date.now() >= at
 }
 
-function sbuDocumentsApproved(stage: string) {
-  return stage === 'Approved' || stage === 'Ready to sell'
+function documentVerificationVisible(prefix: UserTypePrefix, gate?: OnboardingGate | null) {
+  if (!MENU_BY_PREFIX[prefix].includes('verification')) return false
+  if (prefix !== 'SBU') return true
+  return sbuLaterMenuVisible(gate)
+}
+
+function sbuMenuItemVisible(id: PortalFeature, gate?: OnboardingGate | null) {
+  if (id === 'dashboard' || id === 'tax-invoice' || id === 'appointments') return true
+  return sbuLaterMenuVisible(gate)
+}
+
+function alwaysOpen(prefix: UserTypePrefix, feature: PortalFeature) {
+  if (feature === 'dashboard' || feature === 'verification' || feature === 'appointments') return true
+  return feature === 'tax-invoice' && prefix !== 'FST'
 }
 
 export function portalFeaturesFor(prefix?: string | null, gate?: OnboardingGate | null): PortalFeature[] {
@@ -101,15 +138,11 @@ export function portalFeaturesFor(prefix?: string | null, gate?: OnboardingGate 
   const catalog = key ? MENU_BY_PREFIX[key] : (['dashboard'] as PortalFeature[])
   if (!key || !STAGE_GATED.has(key)) return catalog
   const stage = (gate?.stage || 'Ready to sell').trim()
-  if (key === 'SBU') {
-    if (!sbuDocumentsApproved(stage)) return ['dashboard', 'verification']
-    const open: PortalFeature[] = ['dashboard', 'customers', 'marketing', 'verification']
-    if (referralUnlocked(gate)) open.push('referral', 'tax-invoice')
-    return open.filter((item) => catalog.includes(item))
-  }
-  if (stage === 'Account only' || stage === 'Payment due') return ['dashboard']
-  if (stage === 'Document verification' || stage === 'Waiting for review') return ['dashboard', 'verification']
-  return catalog
+  const approved = documentsApproved(stage)
+  return catalog.filter((feature) => {
+    if (feature === 'verification' && !documentVerificationVisible(key, gate)) return false
+    return alwaysOpen(key, feature) || approved
+  })
 }
 
 export function hasPortalFeature(
@@ -122,62 +155,26 @@ export function hasPortalFeature(
 
 export function getPortalMenu(prefix?: string | null, gate?: OnboardingGate | null): PortalMenuItem[] {
   const key = normalizeRolePrefix(prefix)
-  const stage = (gate?.stage || '').trim()
-  if (key === 'SBU' && stage && !sbuDocumentsApproved(stage)) {
-    return MENU_BY_PREFIX.SBU.map((id) => ({
+  if (!key) return portalFeaturesFor(prefix, gate).map((id) => ITEMS[id])
+
+  const stage = (gate?.stage || 'Ready to sell').trim()
+  const approved = !STAGE_GATED.has(key) || documentsApproved(stage)
+  const locked = new Set(approved ? [] : LOCK_UNTIL_APPROVED[key])
+  const items = MENU_BY_PREFIX[key]
+    .filter((id) => (key === 'SBU' ? sbuMenuItemVisible(id, gate) : id !== 'verification' || documentVerificationVisible(key, gate)))
+    .map((id) => ({
       ...ITEMS[id],
-      locked: id !== 'dashboard' && id !== 'verification',
-      lockTitle:
-        id === 'dashboard' || id === 'verification'
-          ? undefined
-          : 'Unlocks after document verification is approved.',
+      locked: locked.has(id),
+      lockTitle: locked.has(id) ? 'Unlocks after document verification is approved.' : undefined,
     }))
-  }
-  if (key === 'FSP' && (stage === 'Account only' || stage === 'Payment due')) {
-    return [
-      { id: 'dashboard', label: 'Dashboard', icon: 'fa-home', url: '/dashboard' },
-      { id: 'customers', label: 'My Customers', icon: 'fa-user', url: '/customer-manager', locked: true },
-      { id: 'referral', label: 'Referral Links', icon: 'fa-link', url: '/referral', locked: true },
-      {
-        id: 'verification',
-        label: 'Document Verification',
-        icon: 'fa-file-text-o',
-        url: '/verification',
-        locked: true,
-      },
-      { id: 'tax-invoice', label: 'Download Invoice', icon: 'fa-download', url: '/tax-invoice', locked: true },
-    ]
-  }
-  if (
-    key &&
-    key !== 'SBU' &&
-    STAGE_GATED.has(key) &&
-    (stage === 'Document verification' || stage === 'Waiting for review')
-  ) {
-    const open = new Set(portalFeaturesFor(prefix, gate))
-    const showLocked = new Set<PortalFeature>(['referral', 'customers'])
-    return MENU_BY_PREFIX[key]
-      .filter((id) => open.has(id) || showLocked.has(id))
-      .map((id) => ({
-        ...ITEMS[id],
-        label:
-          id === 'customers' ? 'My Referral Customers' : id === 'referral' ? 'ShareBizz Referral links' : ITEMS[id].label,
-        locked: !open.has(id),
-        lockTitle: open.has(id) ? undefined : 'Unlocks after document verification is approved.',
-      }))
-  }
-  return withSbuCustomerSplit(portalFeaturesFor(prefix, gate).map((id) => ITEMS[id]), prefix, gate)
+  return withSbuCustomerSplit(items, prefix)
 }
 
-/** After the SBU referral activation, Customer Manager opens into the two customer lists. */
-function withSbuCustomerSplit(
-  items: PortalMenuItem[],
-  prefix?: string | null,
-  gate?: OnboardingGate | null,
-): PortalMenuItem[] {
-  if (normalizeRolePrefix(prefix) !== 'SBU' || !referralUnlocked(gate)) return items
+/** After Customer Manager unlocks, ShareBizz users see the two customer lists. */
+function withSbuCustomerSplit(items: PortalMenuItem[], prefix?: string | null): PortalMenuItem[] {
+  if (normalizeRolePrefix(prefix) !== 'SBU') return items
   return items.map((item) => {
-    if (item.id !== 'customers') return item
+    if (item.id !== 'customers' || item.locked) return item
     return {
       ...item,
       children: [
@@ -218,6 +215,7 @@ function pathFeature(pathname: string): PortalFeature | 'referral-area' | null {
     return 'customers'
   if (pathname === '/kit' || pathname.startsWith('/kit/')) return 'marketing'
   if (pathname === '/id-card' || pathname === '/idcard') return 'id-card'
+  if (pathname === '/appointments' || pathname.startsWith('/appointments/')) return 'appointments'
   return null
 }
 
@@ -232,7 +230,7 @@ export function canAccessPortalPath(
   const feature = pathFeature(pathname)
   if (!feature) return false
   if (pathname === '/customer-manager/referral' || pathname.startsWith('/customer-manager/referral/'))
-    return normalizeRolePrefix(prefix) === 'SBU' && hasPortalFeature(prefix, 'referral', gate)
+    return normalizeRolePrefix(prefix) === 'SBU' && hasPortalFeature(prefix, 'customers', gate)
   if (feature === 'referral-area')
     return hasPortalFeature(prefix, 'referral', gate) || hasPortalFeature(prefix, 'sales', gate)
   return hasPortalFeature(prefix, feature, gate)

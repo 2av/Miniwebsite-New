@@ -28,6 +28,14 @@ public interface IPortalService
         CancellationToken ct = default);
     Task<ApiResult<VerificationStatusDto>> DeleteVerificationDocumentAsync(
         string email, string kind, CancellationToken ct = default);
+    Task<ApiResult<VerificationStatusDto>> SendVerificationCommentAsync(
+        string email,
+        string? comment,
+        Stream? file,
+        string? fileName,
+        string? contentType,
+        long length,
+        CancellationToken ct = default);
     Task<ApiResult<IdCardProfileDto>> GetIdCardAsync(string email, CancellationToken ct = default);
     Task<ApiResult<ProfileImageUploadDto>> UploadProfileImageAsync(
         string email,

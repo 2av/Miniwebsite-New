@@ -63,6 +63,17 @@ public class WebsiteController : ControllerBase
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
+    [HttpGet("{cardId:int}/design-layout")]
+    public async Task<ActionResult<ApiResult<DesignLayoutDto>>> GetDesignLayout(int cardId, [FromQuery] string ownerEmail, CancellationToken ct)
+        => Ok(await _website.GetDesignLayoutAsync(cardId, ownerEmail, ct));
+
+    [HttpPut("{cardId:int}/design-layout")]
+    public async Task<ActionResult<ApiResult<DesignLayoutDto>>> PutDesignLayout(int cardId, [FromQuery] string ownerEmail, [FromBody] UpdateDesignLayoutRequest request, CancellationToken ct)
+    {
+        var result = await _website.UpdateDesignLayoutAsync(cardId, ownerEmail, request, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
     // ---- company-details ----
     [HttpGet("{cardId:int}/company-details")]
     public async Task<ActionResult<ApiResult<CompanyDetailsDto>>> GetCompany(int cardId, [FromQuery] string ownerEmail, CancellationToken ct)
@@ -152,6 +163,22 @@ public class WebsiteController : ControllerBase
     }
 
     // ---- products ----
+    [HttpGet("{cardId:int}/product-categories")]
+    public async Task<ActionResult<ApiResult<ProductCategoryListDto>>> ListProductCategories(
+        int cardId,
+        [FromQuery] string ownerEmail,
+        [FromQuery] string? businessCategory,
+        [FromQuery] string? search,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(ownerEmail))
+            return BadRequest(ApiResult<ProductCategoryListDto>.Fail("ownerEmail is required."));
+        var result = await _website.ListProductCategoriesAsync(cardId, ownerEmail, businessCategory, search, page, pageSize, ct);
+        return result.Success ? Ok(result) : NotFound(result);
+    }
+
     [HttpGet("{cardId:int}/products")]
     public async Task<ActionResult<ApiResult<IReadOnlyList<ProductDto>>>> ListProducts(int cardId, [FromQuery] string ownerEmail, CancellationToken ct)
         => Ok(await _website.ListProductsAsync(cardId, ownerEmail, ct));

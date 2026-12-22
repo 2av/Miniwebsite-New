@@ -3,15 +3,63 @@ import { apiGet, apiSend } from '@/shared/api/client'
 import { siteUrl } from '@/lib/utils'
 
 type Props = { email: string }
+type YearKey = 1 | 2 | 3
+type YearAmounts = Record<YearKey, string>
+type PlanLimit = { years: YearKey; eligibleCommission: number }
+
+const YEAR_KEYS: YearKey[] = [1, 2, 3]
+const EMPTY_YEARS: YearAmounts = { 1: '', 2: '', 3: '' }
+
+function yearLabel(years: YearKey) {
+  return years === 1 ? '1 Year' : `${years} Years`
+}
+
+function digitsOnly(value: string) {
+  return value.replace(/\D/g, '')
+}
+
+function amountOf(values: YearAmounts, years: YearKey) {
+  const raw = values[years].trim()
+  if (!raw) return 0
+  if (!/^\d+$/.test(raw)) return NaN
+  return Number(raw)
+}
+
+function readPlans(raw: unknown): PlanLimit[] {
+  const rows = Array.isArray(raw) ? raw : []
+  return rows
+    .map((row) => {
+      const item = (row ?? {}) as Record<string, unknown>
+      const years = Number(item.years ?? item.Years ?? 0)
+      if (years !== 1 && years !== 2 && years !== 3) return null
+      return { years, eligibleCommission: Number(item.eligibleCommission ?? item.EligibleCommission ?? 0) }
+    })
+    .filter((item): item is PlanLimit => item != null)
+}
+
+function yearError(values: YearAmounts, plans: PlanLimit[]) {
+  if (plans.length === 0) return 'The discount limit is not available yet.'
+  let any = false
+  for (const years of YEAR_KEYS) {
+    const amount = amountOf(values, years)
+    if (!Number.isFinite(amount) || amount < 0) return `Enter a whole discount amount for ${yearLabel(years)}.`
+    if (amount === 0) continue
+    any = true
+    const max = Math.floor(plans.find((item) => item.years === years)?.eligibleCommission ?? 0)
+    if (max <= 0) return `No commission is set for the ${yearLabel(years)} plan.`
+    if (amount > max) return `The ${yearLabel(years)} discount cannot be more than ₹${max}.`
+  }
+  return any ? null : 'Enter a discount greater than zero.'
+}
 
 export function FspSharePanel({ email }: Props) {
-  const [eligibleCommission, setEligibleCommission] = useState<number | null>(null)
+  const [plans, setPlans] = useState<PlanLimit[]>([])
   const [verified, setVerified] = useState(false)
-  const [linkDiscount, setLinkDiscount] = useState('')
+  const [linkYears, setLinkYears] = useState<YearAmounts>(EMPTY_YEARS)
   const [offerLink, setOfferLink] = useState<string | null>(null)
   const [offerMsg, setOfferMsg] = useState<string | null>(null)
   const [sendEmail, setSendEmail] = useState('')
-  const [sendDiscount, setSendDiscount] = useState('')
+  const [sendYears, setSendYears] = useState<YearAmounts>(EMPTY_YEARS)
   const [sendMsg, setSendMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -26,13 +74,10 @@ export function FspSharePanel({ email }: Props) {
         if (!cancelled) setVerified(false)
       }
       try {
-        const terms = await apiGet<{ eligibleCommission?: number; EligibleCommission?: number }>(
-          '/api/v1/portal/referral-discount',
-          { email },
-        )
-        if (!cancelled) setEligibleCommission(Number(terms.eligibleCommission ?? terms.EligibleCommission ?? 0))
+        const terms = await apiGet<Record<string, unknown>>('/api/v1/portal/referral-discount', { email })
+        if (!cancelled) setPlans(readPlans(terms.plans ?? terms.Plans))
       } catch {
-        if (!cancelled) setEligibleCommission(null)
+        if (!cancelled) setPlans([])
       }
     })()
     return () => {
@@ -42,38 +87,43 @@ export function FspSharePanel({ email }: Props) {
 
   if (!verified) return null
 
-  const commissionLabel = eligibleCommission == null ? '…' : `₹${eligibleCommission}`
-
   return (
     <div className="fsp-share">
       <div className="referral-id">Share a discounted registration link</div>
       <p className="fsp-share-note">
-        Eligible commission: {commissionLabel}. The discount is taken from this commission.
+        Each DB Profile plan has its own commission limit. The customer gets the amount set for the plan they pay for.
       </p>
 
       <div className="fsp-share-row">
-        <div className="fsp-share-field">
-          <label htmlFor="fsp-link-discount">Discount amount</label>
-          <input
-            id="fsp-link-discount"
-            type="number"
-            min={0}
-            max={eligibleCommission ?? undefined}
-            className="form-control"
-            placeholder="Amount"
-            value={linkDiscount}
-            onChange={(e) => setLinkDiscount(e.target.value)}
-          />
-        </div>
+        {YEAR_KEYS.map((years) => {
+          const max = Math.floor(plans.find((item) => item.years === years)?.eligibleCommission ?? 0)
+          return (
+            <div className="fsp-share-field" key={`link-${years}`}>
+              <label htmlFor={`fsp-link-discount-${years}`}>{yearLabel(years)} discount</label>
+              <input
+                id={`fsp-link-discount-${years}`}
+                type="number"
+                min={0}
+                max={max || undefined}
+                step={1}
+                inputMode="numeric"
+                className="form-control"
+                placeholder={max > 0 ? `Up to ₹${max}` : 'Amount'}
+                value={linkYears[years]}
+                onChange={(e) => setLinkYears((current) => ({ ...current, [years]: digitsOnly(e.target.value) }))}
+              />
+            </div>
+          )
+        })}
         <button
           type="button"
           className="copy-btn"
           disabled={busy}
           onClick={() => {
             void (async () => {
-              const amount = Number(linkDiscount)
-              if (!Number.isFinite(amount) || amount <= 0) {
-                setOfferMsg('Enter a discount greater than zero.')
+              const error = yearError(linkYears, plans)
+              if (error) {
+                setOfferMsg(error)
                 return
               }
               setBusy(true)
@@ -82,7 +132,13 @@ export function FspSharePanel({ email }: Props) {
                 const created = await apiSend<{ registrationPath?: string; RegistrationPath?: string }>(
                   'post',
                   '/api/v1/portal/referral-discount',
-                  { email, discountAmount: amount },
+                  {
+                    email,
+                    discountAmount: 0,
+                    discountYear1: amountOf(linkYears, 1),
+                    discountYear2: amountOf(linkYears, 2),
+                    discountYear3: amountOf(linkYears, 3),
+                  },
                 )
                 const path = created.data?.registrationPath ?? created.data?.RegistrationPath ?? ''
                 setOfferLink(path ? siteUrl(path) : null)
@@ -113,32 +169,39 @@ export function FspSharePanel({ email }: Props) {
             onChange={(e) => setSendEmail(e.target.value)}
           />
         </div>
-        <div className="fsp-share-field">
-          <label htmlFor="fsp-send-discount">Discount amount</label>
-          <input
-            id="fsp-send-discount"
-            type="number"
-            min={0}
-            max={eligibleCommission ?? undefined}
-            className="form-control"
-            placeholder="Amount"
-            value={sendDiscount}
-            onChange={(e) => setSendDiscount(e.target.value)}
-          />
-        </div>
+        {YEAR_KEYS.map((years) => {
+          const max = Math.floor(plans.find((item) => item.years === years)?.eligibleCommission ?? 0)
+          return (
+            <div className="fsp-share-field" key={`send-${years}`}>
+              <label htmlFor={`fsp-send-discount-${years}`}>{yearLabel(years)} discount</label>
+              <input
+                id={`fsp-send-discount-${years}`}
+                type="number"
+                min={0}
+                max={max || undefined}
+                step={1}
+                inputMode="numeric"
+                className="form-control"
+                placeholder={max > 0 ? `Up to ₹${max}` : 'Amount'}
+                value={sendYears[years]}
+                onChange={(e) => setSendYears((current) => ({ ...current, [years]: digitsOnly(e.target.value) }))}
+              />
+            </div>
+          )
+        })}
         <button
           type="button"
           className="copy-btn"
           disabled={busy}
           onClick={() => {
             void (async () => {
-              const amount = Number(sendDiscount)
               if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sendEmail.trim())) {
                 setSendMsg('Enter a valid email address.')
                 return
               }
-              if (!Number.isFinite(amount) || amount <= 0) {
-                setSendMsg('Enter a discount greater than zero.')
+              const error = yearError(sendYears, plans)
+              if (error) {
+                setSendMsg(error)
                 return
               }
               setBusy(true)
@@ -146,7 +209,10 @@ export function FspSharePanel({ email }: Props) {
               try {
                 const res = await apiSend('post', '/api/v1/portal/referral-discount', {
                   email,
-                  discountAmount: amount,
+                  discountAmount: 0,
+                  discountYear1: amountOf(sendYears, 1),
+                  discountYear2: amountOf(sendYears, 2),
+                  discountYear3: amountOf(sendYears, 3),
                   recipientEmail: sendEmail.trim(),
                 })
                 setSendMsg(res.message || 'The registration link was sent.')

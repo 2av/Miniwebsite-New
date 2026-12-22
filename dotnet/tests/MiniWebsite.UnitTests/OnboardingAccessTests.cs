@@ -19,27 +19,29 @@ public class OnboardingAccessTests
     };
 
     [Fact]
-    public void SbUser_keeps_only_dashboard_and_verification_until_documents_are_approved()
+    public void SbUser_keeps_dashboard_and_billing_open_until_documents_are_approved()
     {
         var open = OnboardingAccess.OpenFeatures(RolePrefixes.ShareBizzUser, OnboardingStage.PaymentDue, Now, Now);
-        Assert.Equal([PortalMenu.Dashboard, PortalMenu.Verification], open);
+        Assert.Equal([PortalMenu.Dashboard, PortalMenu.TaxInvoice, PortalMenu.Appointments], open);
         Assert.DoesNotContain(
             PortalMenu.Referral,
             OnboardingAccess.OpenFeatures(RolePrefixes.ShareBizzUser, OnboardingStage.Features, Now, Now));
     }
 
     [Fact]
-    public void SbUser_referral_stays_closed_until_the_eligible_date()
+    public void SbUser_document_verification_stays_hidden_until_the_eligible_date()
     {
         var later = Now.AddDays(10);
-        Assert.False(OnboardingAccess.ReferralUnlocked(RolePrefixes.ShareBizzUser, later, Now));
         Assert.DoesNotContain(
-            PortalMenu.Referral,
-            OnboardingAccess.OpenFeatures(RolePrefixes.ShareBizzUser, OnboardingStage.Approved, later, Now));
+            PortalMenu.Verification,
+            OnboardingAccess.OpenFeatures(RolePrefixes.ShareBizzUser, OnboardingStage.Features, Now, Now, later));
+        Assert.Contains(
+            PortalMenu.Verification,
+            OnboardingAccess.OpenFeatures(RolePrefixes.ShareBizzUser, OnboardingStage.Features, Now, Now, Now));
     }
 
     [Fact]
-    public void SbUser_referral_opens_on_the_eligible_date()
+    public void SbUser_referral_opens_after_documents_are_approved()
     {
         Assert.Contains(
             PortalMenu.Referral,
@@ -47,18 +49,16 @@ public class OnboardingAccessTests
     }
 
     [Fact]
-    public void Db_profile_payment_uses_the_configured_referral_lock()
+    public void Db_profile_payment_uses_the_configured_document_verification_wait()
     {
-        OnboardingAccess.UseReferralLockDays(45);
+        OnboardingAccess.UseDocumentVerificationDays(30);
         var user = User(RolePrefixes.ShareBizzUser, OnboardingStage.PaymentDue);
         OnboardingAccess.MarkDbProfilePaid(user, Now);
         Assert.Equal(OnboardingStage.Features, user.OnboardingStage);
-        Assert.Equal(Now.AddDays(45), user.ReferralEligibleAt);
-
-        OnboardingAccess.UseReferralLockDays(1);
-        user.PaidAt = Now;
-        Assert.Equal(Now.AddDays(1), OnboardingAccess.EffectiveReferralEligibleAt(user));
-        OnboardingAccess.UseReferralLockDays(45);
+        Assert.Equal(Now, user.PaidAt);
+        Assert.Equal(Now.AddDays(30), OnboardingAccess.EffectiveDocumentVerificationEligibleAt(user));
+        Assert.False(OnboardingAccess.ReferralUnlocked(RolePrefixes.ShareBizzUser, user.OnboardingStage));
+        Assert.True(OnboardingAccess.ReferralUnlocked(RolePrefixes.ShareBizzUser, OnboardingStage.Approved));
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public class OnboardingAccessTests
         OnboardingAccess.MarkMembershipPaid(user, Now);
         Assert.Equal(OnboardingStage.DocumentVerification, user.OnboardingStage);
         Assert.Equal(
-            [PortalMenu.Dashboard, PortalMenu.Verification],
+            [PortalMenu.Dashboard, PortalMenu.TaxInvoice, PortalMenu.Verification, PortalMenu.Appointments],
             OnboardingAccess.OpenFeatures(user.AssignedRole!.Prefix, user.OnboardingStage, null, Now));
     }
 

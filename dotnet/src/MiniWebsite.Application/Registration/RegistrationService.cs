@@ -24,17 +24,23 @@ public interface IRegistrationService
     Task<ApiResult<RegistrationStartedResponse>> StartFranchiseeAsync(FranchiseeRegisterRequest request, CancellationToken ct = default);
     Task<ApiResult<RegistrationCompletedResponse>> VerifyFranchiseeOtpAsync(VerifyOtpRequest request, CancellationToken ct = default);
     Task<ApiResult<RegistrationStartedResponse>> ResendFranchiseeOtpAsync(ResendOtpRequest request, CancellationToken ct = default);
+
+    Task<ApiResult<RegistrationStartedResponse>> StartPrintShopAsync(FranchiseeRegisterRequest request, CancellationToken ct = default);
+    Task<ApiResult<RegistrationCompletedResponse>> VerifyPrintShopOtpAsync(VerifyOtpRequest request, CancellationToken ct = default);
+    Task<ApiResult<RegistrationStartedResponse>> ResendPrintShopOtpAsync(ResendOtpRequest request, CancellationToken ct = default);
 }
 
 public class RegistrationService : IRegistrationService
 {
     private const string RoleCustomer = "CUSTOMER";
     private const string RoleFranchisee = "FRANCHISEE";
+    private const string RolePrintShop = "PRINTSHOP";
 
     private readonly IApplicationDbContext _db;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ILibraryEmailSender _mail;
     private readonly IReferralEarningLookup _earnings;
+    private readonly IReferralOfferService _offers;
     private readonly AppOptions _app;
     private readonly ILogger<RegistrationService> _log;
 
@@ -43,6 +49,7 @@ public class RegistrationService : IRegistrationService
         IPasswordHasher passwordHasher,
         ILibraryEmailSender mail,
         IReferralEarningLookup earnings,
+        IReferralOfferService offers,
         IOptions<AppOptions> app,
         ILogger<RegistrationService> log)
     {
@@ -50,6 +57,7 @@ public class RegistrationService : IRegistrationService
         _passwordHasher = passwordHasher;
         _mail = mail;
         _earnings = earnings;
+        _offers = offers;
         _app = app.Value;
         _log = log;
     }
@@ -58,13 +66,19 @@ public class RegistrationService : IRegistrationService
         StartAsync(RoleCustomer, request.FirstName, request.LastName, request.Email, request.Phone, request.Password, request.State, request.ReferralCode, ct, request.OfferCode, request.District);
 
     public Task<ApiResult<RegistrationStartedResponse>> StartFranchiseeAsync(FranchiseeRegisterRequest request, CancellationToken ct = default) =>
-        StartAsync(RoleFranchisee, request.FirstName, request.LastName, request.Email, request.Phone, request.Password, state: null, request.ReferralCode, ct);
+        StartAsync(RoleFranchisee, request.FirstName, request.LastName, request.Email, request.Phone, request.Password, state: null, request.ReferralCode, ct, request.OfferCode);
 
     public Task<ApiResult<RegistrationStartedResponse>> ResendCustomerOtpAsync(ResendOtpRequest request, CancellationToken ct = default) =>
         ResendAsync(RoleCustomer, request.Email, ct);
 
     public Task<ApiResult<RegistrationStartedResponse>> ResendFranchiseeOtpAsync(ResendOtpRequest request, CancellationToken ct = default) =>
         ResendAsync(RoleFranchisee, request.Email, ct);
+
+    public Task<ApiResult<RegistrationStartedResponse>> StartPrintShopAsync(FranchiseeRegisterRequest request, CancellationToken ct = default) =>
+        StartAsync(RolePrintShop, request.FirstName, request.LastName, request.Email, request.Phone, request.Password, state: null, request.ReferralCode, ct);
+
+    public Task<ApiResult<RegistrationStartedResponse>> ResendPrintShopOtpAsync(ResendOtpRequest request, CancellationToken ct = default) =>
+        ResendAsync(RolePrintShop, request.Email, ct);
 
     public async Task<ApiResult<RegistrationCompletedResponse>> VerifyCustomerOtpAsync(VerifyOtpRequest request, string? clientIp, CancellationToken ct = default)
     {
@@ -118,8 +132,6 @@ public class RegistrationService : IRegistrationService
         {
             var referrerId = pending.ReferrerUserId ?? await FindUserIdAsync(pending.ReferrerEmail, ct);
             var amount = await _earnings.GetSignupEarningAsync(referrerId, PlanCommissionValues.CategoryDbProfile, ct);
-            var partnerDiscount = await PartnerDiscountAsync(pending.OfferCode, amount, ct);
-            if (partnerDiscount > amount) partnerDiscount = amount;
             _db.ReferralEarnings.Add(new ReferralEarning
             {
                 ReferrerUserId = referrerId,
@@ -127,8 +139,9 @@ public class RegistrationService : IRegistrationService
                 ReferrerEmail = pending.ReferrerEmail,
                 ReferredEmail = pending.Email,
                 ReferralDate = AppClock.Now,
-                PartnerDiscount = partnerDiscount,
-                Amount = amount - partnerDiscount,
+                OfferCode = pending.OfferCode,
+                PartnerDiscount = 0,
+                Amount = amount,
                 Status = "Pending",
                 IsCollaboration = "NO"
             });
@@ -208,6 +221,8 @@ public class RegistrationService : IRegistrationService
         {
             var referrerId = pending.ReferrerUserId ?? await FindUserIdAsync(pending.ReferrerEmail, ct);
             var amount = await _earnings.GetSignupEarningAsync(referrerId, PlanCommissionValues.CategoryFranchise, ct);
+            var partnerDiscount = await PartnerDiscountAsync(pending.OfferCode, amount, ct);
+            if (partnerDiscount > amount) partnerDiscount = amount;
             _db.ReferralEarnings.Add(new ReferralEarning
             {
                 ReferrerUserId = referrerId,
@@ -215,8 +230,10 @@ public class RegistrationService : IRegistrationService
                 ReferrerEmail = pending.ReferrerEmail,
                 ReferredEmail = pending.Email,
                 ReferralDate = AppClock.Now,
+                OfferCode = pending.OfferCode,
+                PartnerDiscount = partnerDiscount,
+                Amount = amount - partnerDiscount,
                 Status = "Pending",
-                Amount = amount,
                 IsCollaboration = "YES"
             });
             await _db.SaveChangesAsync(ct);
@@ -239,6 +256,87 @@ public class RegistrationService : IRegistrationService
             user.Id, user.Email, user.FullName, RoleFranchisee, referralCode), "Franchisee registration completed.");
     }
 
+    public async Task<ApiResult<RegistrationCompletedResponse>> VerifyPrintShopOtpAsync(VerifyOtpRequest request, CancellationToken ct = default)
+    {
+        var pending = await GetValidPendingAsync(RolePrintShop, request.Email, request.Otp, ct);
+        if (pending == null)
+            return ApiResult<RegistrationCompletedResponse>.Fail("Invalid or expired OTP. Please try again.");
+
+        var uniqueness = await EnsureUniqueAsync(pending.Email, pending.Phone, ct);
+        if (uniqueness != null)
+            return ApiResult<RegistrationCompletedResponse>.Fail(uniqueness);
+
+        var hash = pending.PasswordHash;
+        var referralCode = GenerateReferralCode(pending.Email);
+        var user = new User
+        {
+            AssignedRole = await _db.GetRoleByPrefixAsync(RolePrefixes.PrintShopPartner, ct),
+            Email = pending.Email,
+            Phone = pending.Phone,
+            FirstName = pending.FirstName,
+            LastName = pending.LastName,
+            Password = hash,
+            Status = "ACTIVE",
+            OnboardingStage = OnboardingStage.PaymentDue,
+            OnboardingStageAt = AppClock.Now,
+            Referral = new UserReferralSettings
+            {
+                ReferralCode = referralCode,
+                ReferredBy = pending.ReferrerEmail ?? "",
+                ReferrerUserId = pending.ReferrerUserId,
+                CollaborationEnabled = false,
+                SaleskitEnabled = false,
+                Influencer = false,
+            },
+            CreatedAt = AppClock.Now,
+            UpdatedAt = AppClock.Now,
+            IsDeleted = false
+        };
+
+        _db.Users.Add(user);
+        var issuedPassword = string.IsNullOrWhiteSpace(pending.IssuedPassword)
+            ? RegistrationEmailTemplates.PasswordHint
+            : pending.IssuedPassword;
+        pending.IssuedPassword = null;
+        pending.IsConsumed = true;
+        pending.IsDeleted = true;
+        await _db.SaveChangesAsync(ct);
+
+        if (!string.IsNullOrWhiteSpace(pending.ReferrerEmail))
+        {
+            var referrerId = pending.ReferrerUserId ?? await FindUserIdAsync(pending.ReferrerEmail, ct);
+            var amount = await _earnings.GetSignupEarningAsync(referrerId, PlanCommissionValues.CategoryMembership, ct);
+            _db.ReferralEarnings.Add(new ReferralEarning
+            {
+                ReferrerUserId = referrerId,
+                ReferredUserId = user.Id,
+                ReferrerEmail = pending.ReferrerEmail,
+                ReferredEmail = pending.Email,
+                ReferralDate = AppClock.Now,
+                Status = "Pending",
+                Amount = amount,
+                IsCollaboration = "YES"
+            });
+            await _db.SaveChangesAsync(ct);
+        }
+
+        var payUrl = $"{_app.MembershipPaymentUrl}?email={Uri.EscapeDataString(pending.Email)}";
+        await _mail.TrySendAsync(EmailLibraryCatalog.RegistrationWelcome, pending.Email, new Dictionary<string, string?>
+        {
+            ["first_name"] = user.FirstName,
+            ["user_type"] = user.AssignedRole?.RoleName ?? "Print Shop Partner",
+            ["next_steps_block"] = EmailLibraryMessages.Paragraph(
+                "Pay the applicable membership fee, then complete document verification from your Dashboard."),
+            ["login_id"] = pending.Email,
+            ["password"] = issuedPassword,
+            ["login_link"] = _app.CustomerDashboardUrl,
+            ["payment_block"] = EmailLibraryMessages.PaymentBlock(payUrl, OnboardingAccess.MembershipFeeLabel(RolePrefixes.PrintShopPartner)),
+        }, ct: ct);
+
+        return ApiResult<RegistrationCompletedResponse>.Ok(new RegistrationCompletedResponse(
+            user.Id, user.Email, user.FullName, RolePrintShop, referralCode), "Print Shop Partner registration completed.");
+    }
+
     private async Task<ApiResult<RegistrationStartedResponse>> StartAsync(
         string role, string firstName, string? lastName, string email, string phone, string password, string? state, string? referralCode, CancellationToken ct,
         string? offerCode = null, string? district = null)
@@ -258,7 +356,7 @@ public class RegistrationService : IRegistrationService
             return ApiResult<RegistrationStartedResponse>.Fail(uniqueness);
 
         var (referrerEmail, referrerId) = await ResolveReferrerAsync(referralCode, ct);
-        var offer = await ResolveOfferAsync(offerCode, email, referrerId, ct);
+        var offer = await ResolveOfferAsync(offerCode, email, referrerId, role, ct);
         if (offer.Error != null)
             return ApiResult<RegistrationStartedResponse>.Fail(offer.Error);
         if (offer.Offer != null)
@@ -391,28 +489,31 @@ public class RegistrationService : IRegistrationService
     }
 
     private async Task<(ReferralOffer? Offer, string? Error)> ResolveOfferAsync(
-        string? offerCode, string email, int? referrerId, CancellationToken ct)
+        string? offerCode, string email, int? referrerId, string role, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(offerCode)) return (null, null);
-        var code = offerCode.Trim().ToUpperInvariant();
-        var offer = await _db.ReferralOffers.AsNoTracking().FirstOrDefaultAsync(o => o.Code == code, ct);
+        var offer = await _offers.FindByLinkTokenAsync(offerCode, ct);
         if (offer == null) return (null, "This discount link is not valid.");
         if (referrerId is int id && id != offer.ReferrerUserId)
             return (null, "This discount link does not match the referral code.");
         if (!string.IsNullOrWhiteSpace(offer.RecipientEmail)
             && !string.Equals(offer.RecipientEmail, email, StringComparison.OrdinalIgnoreCase))
             return (null, "This registration link was sent to a different email address.");
+        var expected = role == RoleFranchisee
+            ? PlanCommissionValues.CategoryFranchise
+            : PlanCommissionValues.CategoryDbProfile;
+        if (role == RolePrintShop)
+            return (null, "This discount link is not valid for this registration.");
+        if (!string.Equals(ReferralOfferService.NormalizeCategory(offer.PlanCategory), expected, StringComparison.OrdinalIgnoreCase))
+            return (null, "This discount link is for a different registration type.");
         return (offer, null);
     }
 
     private async Task<decimal> PartnerDiscountAsync(string? offerCode, decimal commission, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(offerCode) || commission <= 0) return 0m;
-        var code = offerCode.Trim().ToUpperInvariant();
-        var amount = await _db.ReferralOffers.AsNoTracking()
-            .Where(o => o.Code == code)
-            .Select(o => (decimal?)o.DiscountAmount)
-            .FirstOrDefaultAsync(ct) ?? 0m;
+        var offer = await _offers.FindByLinkTokenAsync(offerCode, ct);
+        var amount = offer?.DiscountAmount ?? 0m;
         if (amount < 0) return 0m;
         return amount > commission ? commission : amount;
     }

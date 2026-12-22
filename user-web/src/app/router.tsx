@@ -62,6 +62,9 @@ const InvoiceDetailPage = lazy(() =>
 const CustomerManagerPage = lazy(() =>
   import('@/features/portal/CustomerManagerPage').then((m) => ({ default: m.CustomerManagerPage })),
 )
+const AppointmentsPage = lazy(() =>
+  import('@/features/portal/AppointmentsPage').then((m) => ({ default: m.AppointmentsPage })),
+)
 const CustomerTrackerRedirectPage = lazy(() =>
   import('@/features/portal/CustomerManagerPage').then((m) => ({ default: m.CustomerTrackerRedirectPage })),
 )
@@ -184,8 +187,10 @@ export function AppRouter() {
         <Route path="registration/customer" element={<RegisterPage kind="customer" />} />
         <Route path="registration/customer/success" element={<RegistrationSuccessPage />} />
         <Route path="registration/franchisee" element={<RegisterPage kind="franchisee" />} />
+        <Route path="registration/print-shop" element={<RegisterPage kind="print-shop" />} />
         <Route path="registration/partner" element={<CustomerRegistrationRedirect />} />
         <Route path="registration/franchisee/success" element={<RegistrationSuccessPage />} />
+        <Route path="registration/print-shop/success" element={<RegistrationSuccessPage />} />
 
         <Route path="privacy-policy" element={<CmsContentPage contentType="privacy_policy" />} />
         <Route
@@ -236,6 +241,7 @@ export function AppRouter() {
           <Route path="id-card" element={<IdCardPage />} />
           <Route path="idcard" element={<Navigate to="/id-card" replace />} />
           <Route path="customer-manager" element={<CustomerManagerPage />} />
+          <Route path="appointments" element={<AppointmentsPage />} />
           <Route path="customer-manager/business" element={<CustomerManagerPage />} />
           <Route path="customer-manager/referral" element={<CustomerManagerPage />} />
           <Route path="customer-tracker" element={<CustomerTrackerRedirectPage />} />

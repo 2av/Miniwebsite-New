@@ -12,12 +12,13 @@ public static class VerificationHistory
         DateTime? reviewedAt,
         string? status,
         string? adminRemarks,
-        string? reviewedBy)
+        string? reviewedBy,
+        Func<string?, string?>? attachmentUrl = null)
     {
         var messages = events
             .OrderBy(e => e.CreatedAt ?? DateTime.MinValue)
             .ThenBy(e => e.Id)
-            .Select(Map)
+            .Select(row => Map(row, attachmentUrl))
             .ToList();
 
         if (messages.All(m => m.Kind != "submitted") && submittedAt is { Year: > 1 } submitted)
@@ -48,17 +49,20 @@ public static class VerificationHistory
         return messages;
     }
 
-    public static VerificationHistoryItemDto Map(VerificationReviewEvent row)
+    public static VerificationHistoryItemDto Map(VerificationReviewEvent row, Func<string?, string?>? attachmentUrl = null)
     {
         var kind = (row.Kind ?? "").Trim().ToLowerInvariant();
         var actor = string.IsNullOrWhiteSpace(row.ActorName) ? row.ActorEmail : row.ActorName.Trim();
+        var path = string.IsNullOrWhiteSpace(row.AttachmentPath) ? null : row.AttachmentPath.Trim();
         return new VerificationHistoryItemDto(
             kind,
             LabelFor(kind),
             string.IsNullOrWhiteSpace(row.Comment) ? null : row.Comment.Trim(),
             string.IsNullOrWhiteSpace(actor) ? null : actor,
             Format(row.CreatedAt),
-            kind is "approved" or "rejected" or "resubmission");
+            kind is "approved" or "rejected" or "resubmission",
+            path == null ? null : attachmentUrl?.Invoke(path) ?? path,
+            string.IsNullOrWhiteSpace(row.AttachmentName) ? null : row.AttachmentName.Trim());
     }
 
     public static string LabelFor(string kind) => kind switch
@@ -67,6 +71,7 @@ public static class VerificationHistory
         "rejected" => "Rejected",
         "resubmission" => "Asked for resubmission",
         "submitted" => "Submitted for verification",
+        "comment" => "Comment",
         _ => "Update",
     };
 

@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using MiniWebsite.Application.Common.Interfaces;
+using MiniWebsite.Application.Portal;
 using MiniWebsite.Domain.Common;
+using MiniWebsite.Domain.Entities;
 
 namespace MiniWebsite.Infrastructure.Persistence;
 
@@ -40,6 +42,34 @@ public class ReferralEarningLookup : IReferralEarningLookup
         return earning ?? 0m;
     }
 
+    public async Task<IReadOnlyList<PlanEarningDto>> GetPlanEarningsAsync(
+        int? referrerUserId, string planCategory, CancellationToken ct = default)
+    {
+        if (referrerUserId is null) return [];
+
+        var roleId = await _db.Users.AsNoTracking()
+            .Where(u => u.Id == referrerUserId)
+            .Select(u => (int?)u.RoleId)
+            .FirstOrDefaultAsync(ct);
+        if (roleId is null) return [];
+
+        var rows = await _db.PlanCommissions.AsNoTracking()
+            .Where(c => c.RoleId == roleId
+                        && c.Status == PlanCommissionValues.StatusActive
+                        && c.EarningType == PlanCommissionValues.EarningFixed
+                        && c.PricingPlan.PlanCategory == planCategory
+                        && c.PricingPlan.Status == "Active")
+            .OrderBy(c => c.PricingPlan.ValidityMonths == null)
+            .ThenBy(c => c.PricingPlan.ValidityMonths)
+            .ThenBy(c => c.PricingPlan.OfferedPrice)
+            .Select(c => new { c.PricingPlan.PlanName, c.PricingPlan.ValidityMonths, c.EarningAmount })
+            .ToListAsync(ct);
+
+        return rows
+            .Select(r => new PlanEarningDto(PlanYears(r.ValidityMonths), r.PlanName, r.ValidityMonths, r.EarningAmount))
+            .ToList();
+    }
+
     public async Task ApplyPaidPlanEarningAsync(
         int referredUserId, string? planName, string? planCategory, CancellationToken ct = default)
     {
@@ -53,7 +83,9 @@ public class ReferralEarningLookup : IReferralEarningLookup
         if (earning?.ReferrerUserId is not int referrerId) return;
 
         var amount = await EarningForPlanAsync(referrerId, planName, planCategory, ct);
-        var net = NetAfterPartnerDiscount(amount, earning.PartnerDiscount);
+        var discount = await DiscountForPaidPlanAsync(earning, planName, planCategory, amount, ct);
+        earning.PartnerDiscount = discount;
+        var net = NetAfterPartnerDiscount(amount, discount);
         if (amount <= 0 || earning.Amount == net) return;
         earning.Amount = net;
     }
@@ -65,16 +97,41 @@ public class ReferralEarningLookup : IReferralEarningLookup
         var earning = await _db.ReferralEarnings.AsNoTracking().FirstOrDefaultAsync(e =>
             e.ReferredUserId == referredUserId
             && e.Status != "Rejected"
-            && e.PartnerDiscount > 0, ct);
+            && (e.PartnerDiscount > 0 || e.OfferCode != null), ct);
         if (earning?.ReferrerUserId is not int referrerId) return 0m;
 
         var planEarning = await EarningForPlanAsync(referrerId, planName ?? "", planCategory, ct);
         if (planEarning <= 0) return 0m;
-        var discount = earning.PartnerDiscount;
-        if (discount > planEarning) discount = planEarning;
+        var discount = await DiscountForPaidPlanAsync(earning, planName, planCategory, planEarning, ct);
         if (discount > offeredPrice) discount = offeredPrice;
         return decimal.Round(discount, 2, MidpointRounding.AwayFromZero);
     }
+
+    private async Task<decimal> DiscountForPaidPlanAsync(
+        ReferralEarning earning, string? planName, string? planCategory, decimal planEarning, CancellationToken ct)
+    {
+        var discount = earning.PartnerDiscount;
+        if (!string.IsNullOrWhiteSpace(earning.OfferCode))
+        {
+            var offer = await _db.ReferralOffers.AsNoTracking()
+                .FirstOrDefaultAsync(o => o.Code == earning.OfferCode, ct);
+            if (offer != null)
+            {
+                var months = await _db.PricingPlans.AsNoTracking()
+                    .Where(p => p.PlanName == planName && (planCategory == null || p.PlanCategory == planCategory))
+                    .Select(p => p.ValidityMonths)
+                    .FirstOrDefaultAsync(ct);
+                discount = ReferralOfferService.DiscountForPlan(offer, months);
+            }
+        }
+
+        if (discount < 0) discount = 0;
+        if (discount > planEarning) discount = planEarning;
+        return discount;
+    }
+
+    internal static int PlanYears(int? months) =>
+        months is int m && m > 0 ? Math.Max(1, m / 12) : 1;
 
     private static decimal NetAfterPartnerDiscount(decimal commission, decimal partnerDiscount)
     {

@@ -121,6 +121,8 @@ public class CardConfiguration : IEntityTypeConfiguration<Card>
         builder.Property(x => x.CollaborationEnabled).HasMaxLength(3);
         builder.Property(x => x.ComplimentaryEnabled).HasMaxLength(10);
         builder.Property(x => x.AboutUs).HasMaxLength(2000);
+        builder.Property(x => x.AppointmentConfig).HasColumnType("longtext");
+        builder.Property(x => x.DesignLayout).HasColumnType("longtext");
         builder.HasIndex(x => x.Slug).IsUnique();
         builder.HasIndex(x => x.UserId);
         builder.HasIndex(x => x.UserEmail);
@@ -129,6 +131,25 @@ public class CardConfiguration : IEntityTypeConfiguration<Card>
         builder.HasOne(x => x.User).WithMany(x => x.Cards).HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.FranchiseeUser).WithMany().HasForeignKey(x => x.FranchiseeUserId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.SlugHistory).WithOne(x => x.Card).HasForeignKey<CardSlugHistory>(x => x.CardId);
+    }
+}
+
+public class CardAppointmentConfiguration : IEntityTypeConfiguration<CardAppointment>
+{
+    public void Configure(EntityTypeBuilder<CardAppointment> builder)
+    {
+        builder.ToTable("card_appointments");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.CustomerName).HasMaxLength(120).IsRequired();
+        builder.Property(x => x.Mobile).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.ServiceName).HasMaxLength(120).IsRequired();
+        builder.Property(x => x.PreferredDate).HasMaxLength(40).IsRequired();
+        builder.Property(x => x.PreferredTime).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.Price).HasMaxLength(40);
+        builder.Property(x => x.Status).HasMaxLength(30).IsRequired();
+        builder.HasIndex(x => x.CardId);
+        builder.HasIndex(x => x.CreatedAt);
+        builder.HasOne(x => x.Card).WithMany(x => x.Appointments).HasForeignKey(x => x.CardId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

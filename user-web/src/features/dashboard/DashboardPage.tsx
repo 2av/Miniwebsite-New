@@ -218,7 +218,6 @@ type DashboardPayload = {
   ownCards: DigiCardListItem[]
   mappedRoleName: string
   stage: string
-  referralEligibleAt: string | null
   feeLabel: string
   payouts: DashboardPayout[]
   monthlyTarget: number | null
@@ -231,7 +230,6 @@ async function loadDashboard(email: string, isFranchisee: boolean, prefix: strin
     ownCards: [],
     mappedRoleName: roleName,
     stage: '',
-    referralEligibleAt: null,
     feeLabel: membershipPayLabel(prefix),
     payouts: [],
     monthlyTarget: null,
@@ -253,7 +251,6 @@ async function loadDashboard(email: string, isFranchisee: boolean, prefix: strin
     const nextRole = String(me.roleName ?? me.RoleName ?? '').trim()
     if (nextRole) payload.mappedRoleName = nextRole
     payload.stage = String(me.onboardingStage ?? me.OnboardingStage ?? '')
-    payload.referralEligibleAt = (me.referralEligibleAt ?? me.ReferralEligibleAt ?? null) as string | null
     payload.feeLabel = String(me.membershipFeeLabel ?? me.MembershipFeeLabel ?? membershipPayLabel(prefix))
   } catch {
     // title falls back to the login role
@@ -311,7 +308,6 @@ export function DashboardPage() {
   const ownCards = loaded?.ownCards ?? []
   const mappedRoleName = loaded?.mappedRoleName || session?.roleName || ''
   const stage = loaded?.stage ?? ''
-  const referralEligibleAt = loaded?.referralEligibleAt ?? null
   const feeLabel = loaded?.feeLabel ?? membershipPayLabel(prefix)
   const monthlyTarget = loaded?.monthlyTarget ?? null
   const [payouts, setPayouts] = useState<DashboardPayout[]>([])
@@ -334,7 +330,7 @@ export function DashboardPage() {
     : dashboardTitleForRole(mappedRoleName || session?.roleName, session?.role)
   const docsOnly = (stage === 'Document verification' || stage === 'Waiting for review') && !isSbUser
   const isFieldSalesTeam = prefix === 'FST'
-  const gate = { stage, referralEligibleAt }
+  const gate = { stage }
   const showReferralBox = hasPortalFeature(prefix || (isSbUser ? 'SBU' : ''), 'referral', gate)
   const canSeeReferralCard = Boolean(
     customer

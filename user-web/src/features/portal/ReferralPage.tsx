@@ -163,6 +163,17 @@ export function ReferralPage({ title }: { title?: string } = {}) {
   const session = useAuthSession()
   const location = useLocation()
   const showShareReferral = location.pathname === '/referral'
+  const prefixQuery = useQuery({
+    queryKey: ['portal-me-prefix', session?.email],
+    enabled: Boolean(session?.email) && !session?.rolePrefix,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const me = await apiGet<Record<string, unknown>>('/api/v1/portal/me', { email: session!.email })
+      return String(me.rolePrefix ?? me.RolePrefix ?? '')
+    },
+  })
+  const rolePrefix = session?.rolePrefix || prefixQuery.data || ''
+  const prefixReady = Boolean(rolePrefix) || !prefixQuery.isFetching
   const query = useQuery({
     queryKey: ['portal-referral', session?.email],
     enabled: Boolean(session?.email),
@@ -175,7 +186,10 @@ export function ReferralPage({ title }: { title?: string } = {}) {
   const pageTitle = title || data?.pageTitle || 'Referral Details'
   const referredUsers = data?.referredUsers ?? []
   const totals = data ? referralTotals(data) : null
-  const pager = useClientPagination(referredUsers.length, { resetKey: session?.email ?? '' })
+  const pager = useClientPagination(referredUsers.length, {
+    initialPageSize: 10,
+    resetKey: session?.email ?? '',
+  })
   const pagedUsers = pager.slice(referredUsers)
 
   return (
@@ -238,8 +252,12 @@ export function ReferralPage({ title }: { title?: string } = {}) {
         </div>
       ) : null}
 
-      {showShareReferral && data?.referralCode && session?.email ? (
-        <ShareBizzReferralPanel email={session.email} referralCode={data.referralCode} />
+      {showShareReferral && data?.referralCode && session?.email && prefixReady ? (
+        <ShareBizzReferralPanel
+          email={session.email}
+          referralCode={data.referralCode}
+          rolePrefix={rolePrefix}
+        />
       ) : null}
 
       {data ? (
@@ -323,16 +341,16 @@ export function ReferralPage({ title }: { title?: string } = {}) {
                     )}
                   </tbody>
                 </table>
-                {pager.showPager ? (
-                  <TablePagination
-                    total={referredUsers.length}
-                    page={pager.page}
-                    pageSize={pager.pageSize}
-                    onPageChange={pager.setPage}
-                    onPageSizeChange={pager.setPageSize}
-                  />
-                ) : null}
               </div>
+              {referredUsers.length > 0 ? (
+                <TablePagination
+                  total={referredUsers.length}
+                  page={pager.page}
+                  pageSize={pager.pageSize}
+                  onPageChange={pager.setPage}
+                  onPageSizeChange={pager.setPageSize}
+                />
+              ) : null}
             </section>
           </div>
         </div>

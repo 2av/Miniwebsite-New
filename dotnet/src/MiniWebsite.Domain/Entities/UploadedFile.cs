@@ -51,6 +51,7 @@ public static class UploadedFileDocument
     public const string GstCertificate = "GST certificate";
     public const string Agreement = "Agreement";
     public const string AppointmentLetter = "Appointment letter";
+    public const string VerificationComment = "Verification comment";
 
     public static string WebsiteLogo(int cardId) => "Logo " + cardId.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public static string WebsiteHero(int cardId) => "Hero " + cardId.ToString(System.Globalization.CultureInfo.InvariantCulture);

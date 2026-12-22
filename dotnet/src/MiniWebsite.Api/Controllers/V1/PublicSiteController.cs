@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MiniWebsite.Application.Common.Models;
+using MiniWebsite.Application.Appointments;
 using MiniWebsite.Application.PublicSite;
 using MiniWebsite.Application.PublicSite.Dtos;
 using MiniWebsite.Shared.Constants;
@@ -14,11 +15,13 @@ public class PublicSiteController : ControllerBase
 {
     private readonly IPublicSiteService _public;
     private readonly IPublicCardService _cards;
+    private readonly IAppointmentService _appointments;
 
-    public PublicSiteController(IPublicSiteService publicSite, IPublicCardService cards)
+    public PublicSiteController(IPublicSiteService publicSite, IPublicCardService cards, IAppointmentService appointments)
     {
         _public = publicSite;
         _cards = cards;
+        _appointments = appointments;
     }
 
     /// <summary>Public digi-card viewer payload (n.php by slug or numeric id).</summary>
@@ -30,6 +33,14 @@ public class PublicSiteController : ControllerBase
         var status = result.Data?.Status;
         if (status == "not_found") return NotFound(result);
         return Ok(result);
+    }
+
+    [HttpPost("cards/{slug}/appointments")]
+    public async Task<ActionResult<ApiResult<AppointmentDto>>> CreateAppointment(
+        string slug, [FromBody] CreateAppointmentRequest request, CancellationToken ct)
+    {
+        var result = await _appointments.CreatePublicAsync(slug, request, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
     }
 
     [HttpGet("faqs")]

@@ -8,6 +8,7 @@ import {
   defaultDesignLayout,
   navChoices,
   normalizeDesignLayout,
+  parseDesignLayout,
   readDesignLayout,
   writeDesignLayout,
   type DesignSection,
@@ -56,8 +57,17 @@ export function DesignSettings({
     let cancelled = false
     ;(async () => {
       try {
-        const [catalog, current] = await Promise.all([websiteApi.listThemes(), websiteApi.getTheme(cardId, email)])
+        const [catalog, current, layoutRaw] = await Promise.all([
+          websiteApi.listThemes(),
+          websiteApi.getTheme(cardId, email),
+          websiteApi.getDesignLayout(cardId, email).catch(() => ({})),
+        ])
         if (cancelled) return
+        const remoteLayout = parseDesignLayout(pickVal(layoutRaw, 'designLayout', 'DesignLayout'))
+        const nextLayout = remoteLayout ?? readDesignLayout(cardId) ?? defaultDesignLayout()
+        setNav(nextLayout.nav)
+        setSections(nextLayout.sections)
+        if (remoteLayout) writeDesignLayout(cardId, remoteLayout)
         const list = Array.isArray(catalog) ? catalog : []
         setThemes(
           list.map((item, index) => {
@@ -126,6 +136,7 @@ export function DesignSettings({
       const layout = normalizeDesignLayout({ nav, sections })
       writeDesignLayout(cardId, layout)
       if (selected) await websiteApi.putTheme(cardId, email, selected)
+      await websiteApi.putDesignLayout(cardId, email, JSON.stringify(layout))
       setNotice('Draft saved')
       if (continueNext) onClose()
       else await onApplied()

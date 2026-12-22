@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { websiteApi } from '@/features/website/websiteApi'
 import { useProfileEdit, type OwnedProduct, type OwnedService } from '@/features/website/profileEditContext'
 import { EditorDialog } from '@/features/website/profileEditorUi'
-import { imageKeyFrom, imageProblem, messageOf, withName } from '@/features/website/profileEditorModel'
+import { asRecords, field, imageKeyFrom, imageProblem, messageOf, withName } from '@/features/website/profileEditorModel'
+import { TablePagination, useClientPagination } from '@/components/table'
 
 const SERVICE_LIMIT = 10
 const CATALOGUE_LIMIT = 60
@@ -27,6 +29,7 @@ type ServiceForm = {
 type Panel = {
   entry: Entry
   id: number | null
+  categoryId: number | null
   category: string
   title: string
   description: string
@@ -39,10 +42,17 @@ type Panel = {
   preview: string
 }
 
+type CatalogCategory = {
+  id: number
+  name: string
+  businessCategory: string
+}
+
 function blankPanel(entry: Entry): Panel {
   return {
     entry,
     id: null,
+    categoryId: null,
     category: '',
     title: '',
     description: '',
@@ -66,6 +76,198 @@ function priceBits(item: OwnedProduct) {
   return { type, amount: `₹${money(item.sellingPrice)}` }
 }
 
+function readCatalog(raw: Record<string, unknown>): CatalogCategory[] {
+  return asRecords(raw.categories ?? raw.Categories)
+    .map((row) => ({
+      id: Number(row.id ?? row.Id) || 0,
+      name: field(row, 'name'),
+      businessCategory: field(row, 'businessCategory'),
+    }))
+    .filter((row) => row.id > 0 && row.name)
+}
+
+function isLegacyCategory(name: string) {
+  const value = name.trim()
+  return !value || value.toLowerCase() === 'system' || /^\d+$/.test(value)
+}
+
+function categoryLabel(item: OwnedProduct) {
+  return isLegacyCategory(item.categorySource) ? '' : item.categorySource.trim()
+}
+
+function CategorySearchSelect({
+  cardId,
+  email,
+  valueId,
+  valueName,
+  placeholder,
+  disabled,
+  onPick,
+}: {
+  cardId: number
+  email: string
+  valueId: number | null
+  valueName: string
+  placeholder: string
+  disabled?: boolean
+  onPick: (next: { id: number | null; name: string }) => void
+}) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const [debounced, setDebounced] = useState('')
+  const [page, setPage] = useState(1)
+  const [items, setItems] = useState<CatalogCategory[]>([])
+  const [total, setTotal] = useState(0)
+  const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [menuStyle, setMenuStyle] = useState<CSSProperties>({})
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(search.trim()), 300)
+    return () => window.clearTimeout(timer)
+  }, [search])
+
+  useEffect(() => {
+    setPage(1)
+  }, [debounced])
+
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    setLoading(true)
+    ;(async () => {
+      try {
+        const raw = await websiteApi.listProductCategories(cardId, email, {
+          search: debounced || undefined,
+          page,
+          pageSize: 20,
+        })
+        if (cancelled) return
+        const next = readCatalog(raw)
+        setTotal(Number(raw.totalCount ?? raw.TotalCount ?? next.length) || 0)
+        setItems((current) => {
+          if (page === 1) return next
+          const seen = new Set(current.map((row) => row.id))
+          return [...current, ...next.filter((row) => !seen.has(row.id))]
+        })
+        setLoadError(null)
+      } catch (e) {
+        if (!cancelled) setLoadError(messageOf(e))
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [open, cardId, email, debounced, page])
+
+  useEffect(() => {
+    if (!open) return
+    function place() {
+      const rect = buttonRef.current?.getBoundingClientRect()
+      if (!rect) return
+      setMenuStyle({
+        position: 'fixed',
+        top: rect.bottom + 4,
+        left: rect.left,
+        width: Math.max(rect.width, 240),
+        zIndex: 80,
+      })
+    }
+    place()
+    function onDoc(event: MouseEvent) {
+      const target = event.target as Node
+      if (rootRef.current?.contains(target) || menuRef.current?.contains(target)) return
+      setOpen(false)
+    }
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    document.addEventListener('mousedown', onDoc)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+      document.removeEventListener('mousedown', onDoc)
+    }
+  }, [open])
+
+  const label = valueName || placeholder
+  const waiting = loading || search.trim() !== debounced
+
+  return (
+    <div className={`ps-combo${open ? ' is-open' : ''}`} ref={rootRef}>
+      <button
+        type="button"
+        ref={buttonRef}
+        className="ps-combo-btn"
+        disabled={disabled}
+        aria-label={placeholder}
+        aria-expanded={open}
+        onClick={() => {
+          setOpen((current) => {
+            const next = !current
+            if (next) {
+              setSearch('')
+              setDebounced('')
+              setPage(1)
+              setItems([])
+              setTotal(0)
+              setLoadError(null)
+            }
+            return next
+          })
+        }}
+      >
+        <span>{label}</span>
+        <i className="fa fa-chevron-down" aria-hidden="true" />
+      </button>
+      {open
+        ? createPortal(
+            <div className="ps-combo-menu" ref={menuRef} style={menuStyle}>
+              <label className="ps-combo-search">
+                <input
+                  autoFocus
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search category..."
+                  aria-label="Search category"
+                />
+                {waiting ? <i className="fa fa-spinner fa-spin" aria-label="Loading categories" /> : null}
+              </label>
+              <div className="ps-combo-list">
+                {items.map((row) => (
+                  <button
+                    type="button"
+                    key={row.id}
+                    className={row.id === valueId || (!valueId && row.name === valueName) ? 'is-on' : ''}
+                    onClick={() => {
+                      onPick({ id: row.id, name: row.name })
+                      setOpen(false)
+                    }}
+                  >
+                    <strong>{row.name}</strong>
+                    {row.businessCategory ? <span>{row.businessCategory}</span> : null}
+                  </button>
+                ))}
+                {!waiting && items.length === 0 ? <p>No categories found.</p> : null}
+                {loadError ? <p>{loadError}</p> : null}
+                {items.length < total ? (
+                  <button type="button" className="ps-combo-more" disabled={loading} onClick={() => setPage((current) => current + 1)}>
+                    Load more
+                  </button>
+                ) : null}
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
+  )
+}
+
 export function ProductsServicesDialog({
   cardId,
   email,
@@ -85,28 +287,24 @@ export function ProductsServicesDialog({
   const showcase = withName(services)
   const catalogue = withName(products)
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState('All')
   const [serviceForm, setServiceForm] = useState<ServiceForm | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
-  const categories = useMemo(() => {
-    const names = new Set<string>()
-    for (const item of [...showcase, ...catalogue]) {
-      const name = item.categorySource.trim()
-      if (name && !/^\d+$/.test(name)) names.add(name)
-    }
-    return [...names]
-  }, [showcase, catalogue])
-
   const rows = catalogue.filter((item) => {
     const text = `${item.productName} ${item.productDescription}`.toLowerCase()
     if (query.trim() && !text.includes(query.trim().toLowerCase())) return false
-    if (category !== 'All' && item.categorySource.trim() !== category) return false
     return true
   })
+  const cataloguePager = useClientPagination(rows.length, {
+    initialPageSize: 10,
+    resetKey: query.trim(),
+  })
+  const pagedCatalogue = cataloguePager.slice(rows)
+  const showcasePager = useClientPagination(showcase.length, { initialPageSize: 10, resetKey: showcase.length })
+  const pagedShowcase = showcasePager.slice(showcase)
 
   function closeServiceForm() {
     setServiceForm((current) => {
@@ -171,7 +369,8 @@ export function ProductsServicesDialog({
     setPanel({
       entry: 'product',
       id: item.id,
-      category: item.categorySource,
+      categoryId: item.productCategory,
+      category: isLegacyCategory(item.categorySource) ? '' : item.categorySource,
       title: item.productName,
       description: item.productDescription,
       priceType: priceBits(item).type,
@@ -289,7 +488,7 @@ export function ProductsServicesDialog({
     const title = panel.title.trim()
     const description = panel.description.trim()
     const categoryName = panel.category.trim()
-    if (!categoryName) {
+    if (!panel.categoryId || !categoryName) {
       setError('Product / Service category is required.')
       return false
     }
@@ -357,7 +556,7 @@ export function ProductsServicesDialog({
           productName: title,
           productDescription: description,
           productImage: imageKey || null,
-          productCategory: null,
+          productCategory: panel.categoryId,
           categorySource: categoryName,
           mrp: 0,
           sellingPrice: onRequest ? 0 : Number(panel.price),
@@ -480,7 +679,7 @@ export function ProductsServicesDialog({
               <span>Action</span>
             </div>
             {showcase.length === 0 ? <p className="ps-empty">No key services yet.</p> : null}
-            {showcase.map((item) => (
+            {pagedShowcase.map((item) => (
               <div className="ps-services" role="row" key={item.id}>
                 <Thumb src={item.imageUrl} alt={item.productName} />
                 <strong>{item.productName}</strong>
@@ -495,6 +694,15 @@ export function ProductsServicesDialog({
                 </div>
               </div>
             ))}
+            {showcase.length > 0 ? (
+              <TablePagination
+                total={showcase.length}
+                page={showcasePager.page}
+                pageSize={showcasePager.pageSize}
+                onPageChange={showcasePager.setPage}
+                onPageSizeChange={showcasePager.setPageSize}
+              />
+            ) : null}
             <p className="ps-note">JPG, PNG, GIF, or WebP. Maximum 2.5MB.</p>
           </section>
 
@@ -515,14 +723,6 @@ export function ProductsServicesDialog({
             </header>
             <div className="ps-filters">
               <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by title or keyword..." aria-label="Search catalogue" />
-              <select value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Category">
-                <option value="All">All Categories</option>
-                {categories.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
             </div>
             <div className="ps-table" role="table">
               <div className="ps-tr ps-th" role="row">
@@ -541,12 +741,15 @@ export function ProductsServicesDialog({
                     {panel.preview ? <img className="ps-thumb" src={panel.preview} alt="" /> : <span className="ps-thumb is-empty" />}
                     <input type="file" accept=".jpg,.jpeg,.png,.gif,.webp,image/*" aria-label="Item image" onChange={(event) => pickCatalogueImage(event.target.files?.[0] ?? null)} />
                   </label>
-                  <input list="ps-categories" maxLength={30} placeholder="Category" aria-label="Category" value={panel.category} onChange={(event) => setPanel({ ...panel, category: event.target.value })} />
-                  <datalist id="ps-categories">
-                    {categories.map((name) => (
-                      <option key={name} value={name} />
-                    ))}
-                  </datalist>
+                  <CategorySearchSelect
+                    cardId={cardId}
+                    email={email}
+                    valueId={panel.categoryId}
+                    valueName={panel.category}
+                    placeholder="Select category"
+                    disabled={busy}
+                    onPick={(next) => setPanel({ ...panel, categoryId: next.id, category: next.name })}
+                  />
                   <input maxLength={30} placeholder="Title" aria-label="Title" value={panel.title} onChange={(event) => setPanel({ ...panel, title: event.target.value })} />
                   <textarea rows={1} maxLength={400} placeholder="Description" aria-label="Description" value={panel.description} onChange={(event) => setPanel({ ...panel, description: event.target.value })} />
                   <span className="ps-price">
@@ -586,12 +789,12 @@ export function ProductsServicesDialog({
                 </div>
               ) : null}
               {rows.length === 0 ? <p className="ps-empty">No catalogue items found.</p> : null}
-              {rows.map((item) => {
+              {pagedCatalogue.map((item) => {
                 const price = priceBits(item)
                 return (
                   <div className="ps-tr" role="row" key={item.id}>
                     <Thumb src={item.imageUrl} alt={item.productName} />
-                    <span className="ps-cat">{item.categorySource || '—'}</span>
+                    <span className="ps-cat">{categoryLabel(item) || '—'}</span>
                     <span>{item.productName}</span>
                     <span className="ps-desc">{item.productDescription || '—'}</span>
                     <span className="ps-price">
@@ -612,6 +815,15 @@ export function ProductsServicesDialog({
                 )
               })}
             </div>
+            {rows.length > 0 ? (
+              <TablePagination
+                total={rows.length}
+                page={cataloguePager.page}
+                pageSize={cataloguePager.pageSize}
+                onPageChange={cataloguePager.setPage}
+                onPageSizeChange={cataloguePager.setPageSize}
+              />
+            ) : null}
             <p className="ps-note">You can add a maximum of {CATALOGUE_LIMIT} product entries in the catalogue.</p>
           </section>
 
@@ -665,6 +877,7 @@ const PRODUCTS_CSS = `
 .ps-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .ps-next.ps-mini { height: 32px; width: auto; padding: 0 12px; border-radius: 999px; }
 .ps-card li, .ps-tr { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.ps-tr > * { min-width: 0; }
 .ps-thumb { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: #f3f0ff; }
 .ps-thumb.is-empty { display: block; }
 .ps-card li strong { display: block; color: #1e1b4b; }
@@ -676,12 +889,28 @@ const PRODUCTS_CSS = `
 .ps-filters { display: flex; gap: 10px; margin-bottom: 12px; }
 .ps-filters input, .ps-filters select, .ps-panel input, .ps-panel select, .ps-panel textarea { width: 100%; border: 1px solid #e6e8ef; border-radius: 10px; min-height: 40px; padding: 8px 10px; font: inherit; color: #1e1b4b; background: #fff; }
 .ps-filters input { flex: 1; }
+.ps-combo { position: relative; min-width: 0; width: 100%; }
+.ps-combo-btn { width: 100%; min-height: 40px; border: 1px solid #e6e8ef; border-radius: 10px; padding: 8px 10px; background: #fff; color: #1e1b4b; font: inherit; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; text-align: left; }
+.ps-combo-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-combo-btn i { color: #6C2EFF; font-size: 12px; }
+.ps-combo-menu { background: #fff; border: 1px solid #e6e8ef; border-radius: 12px; box-shadow: 0 12px 30px rgba(0,0,20,0.12); padding: 8px; }
+.ps-combo-search { position: relative; display: block; margin-bottom: 8px; }
+.ps-combo-search input { width: 100%; box-sizing: border-box; min-height: 40px; border: 1px solid #D1D5DB; border-radius: 10px; padding: 8px 36px 8px 10px; font: inherit; }
+.ps-combo-search i { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: #6C2EFF; }
+.ps-combo-list { max-height: 240px; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.ps-combo-list button { width: 100%; border: 0; background: #fff; text-align: left; padding: 8px 10px; border-radius: 8px; cursor: pointer; font: inherit; color: #1e1b4b; display: flex; flex-direction: column; gap: 2px; }
+.ps-combo-list button span { color: #64748b; font-size: 12px; }
+.ps-combo-list button.is-on, .ps-combo-list button:hover { background: #F3F0FF; color: #6C2EFF; }
+.ps-combo-list p { margin: 8px 4px; color: #64748b; font-size: 13px; }
+.ps-combo-more { color: #6C2EFF !important; font-weight: 700 !important; }
 .ps-table { overflow-x: auto; }
-.ps-catalogue-edit { background: #faf8ff; border: 1px solid #ddd6fe; border-radius: 14px; margin: 8px 0; padding: 8px; }
-.ps-catalogue-edit input, .ps-catalogue-edit select, .ps-catalogue-edit textarea { width: 100%; box-sizing: border-box; height: 40px; min-height: 40px; border: 1px solid #e6e8ef; border-radius: 10px; padding: 8px 10px; font: inherit; color: #1e1b4b; background: #fff; }
-.ps-catalogue-edit textarea { resize: vertical; overflow: auto; }
-.ps-catalogue-edit .ps-price select, .ps-catalogue-edit .ps-price input { height: 32px; min-height: 32px; }
-.ps-tr { grid-template-columns: 72px 140px minmax(140px, 1fr) minmax(160px, 1.3fr) 150px 130px 130px 76px; min-width: 1080px; padding: 8px 0; border-top: 1px solid #f1f5f9; font-size: 13px; }
+.ps-catalogue-edit { background: #faf8ff; border: 1px solid #ddd6fe; border-radius: 14px; margin: 8px 0; padding: 10px 8px; align-items: center; }
+.ps-catalogue-edit > input, .ps-catalogue-edit > select, .ps-catalogue-edit > textarea, .ps-catalogue-edit .ps-combo-btn { width: 100%; box-sizing: border-box; height: 40px; min-height: 40px; border: 1px solid #e6e8ef; border-radius: 10px; padding: 8px 10px; font: inherit; color: #1e1b4b; background: #fff; }
+.ps-catalogue-edit > textarea { height: 56px; min-height: 56px; resize: vertical; overflow: auto; }
+.ps-catalogue-edit .ps-pick input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; opacity: 0; background: transparent; }
+.ps-catalogue-edit .ps-price { width: 100%; }
+.ps-catalogue-edit .ps-price select, .ps-catalogue-edit .ps-price input { width: 100%; box-sizing: border-box; height: 32px; min-height: 32px; border: 1px solid #e6e8ef; border-radius: 10px; padding: 4px 8px; font: inherit; color: #1e1b4b; background: #fff; }
+.ps-tr { grid-template-columns: 72px minmax(180px, 0.9fr) minmax(140px, 1fr) minmax(180px, 1.3fr) 150px 120px 120px 76px; min-width: 1080px; padding: 8px; border-top: 1px solid #f1f5f9; font-size: 13px; gap: 10px; }
 .ps-th { color: #94a3b8; font-size: 12px; font-weight: 700; border-top: 0; }
 .ps-desc { color: #64748b; }
 .ps-cat, .ps-cta, .ps-price em { display: inline-flex; border-radius: 999px; background: #f3f0ff; color: #6C2EFF; padding: 2px 8px; font-style: normal; font-weight: 700; font-size: 12px; }

@@ -80,6 +80,7 @@ export type OwnerData = {
   logoUrl: string
   heroUrl: string
   appointmentBookingEnabled: boolean
+  appointmentConfig: string
 }
 
 export function textOf(value: unknown) {

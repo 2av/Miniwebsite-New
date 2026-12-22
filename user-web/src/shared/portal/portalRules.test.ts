@@ -7,6 +7,7 @@ import {
   pincodeError,
 } from '@/features/website/profileFieldRules'
 import { canAccessPortalPath, getPortalMenu, hasPortalFeature, portalFeaturesFor } from '@/shared/portal/menu'
+import { referralProductsFor } from '@/features/portal/referralProducts'
 
 describe('profile field rules', () => {
   it('formats a 10-digit mobile and rejects a short one', () => {
@@ -27,76 +28,140 @@ describe('profile field rules', () => {
 })
 
 describe('portal menu', () => {
-  it('keeps a ShareBizz user on the dashboard until payment is done', () => {
-    expect(portalFeaturesFor('SBU', { stage: 'Payment due' })).toEqual(['dashboard', 'verification'])
+  it('keeps ShareBizz user billing open and hides later items until the eligible date', () => {
+    expect(portalFeaturesFor('SBU', { stage: 'Payment due' })).toEqual(['dashboard', 'tax-invoice', 'appointments'])
     expect(hasPortalFeature('SBU', 'referral', { stage: 'Payment due' })).toBe(false)
     const menu = getPortalMenu('SBU', { stage: 'Payment due' })
-    expect(menu.map((item) => item.id)).toEqual([
+    expect(menu.map((item) => item.id)).toEqual(['dashboard', 'tax-invoice', 'appointments'])
+    expect(menu.find((item) => item.id === 'dashboard')?.locked).toBeFalsy()
+    expect(menu.find((item) => item.id === 'tax-invoice')?.locked).toBeFalsy()
+  })
+
+  it('shows ShareBizz user later items after the eligible date and unlocks them after approval', () => {
+    const waiting = portalFeaturesFor('SBU', {
+      stage: 'Features',
+      documentVerificationEligibleAt: '2000-01-01T00:00:00',
+    })
+    expect(waiting).toEqual(['dashboard', 'tax-invoice', 'verification', 'appointments'])
+    expect(canAccessPortalPath('SBU', '/customer-manager', { stage: 'Features' })).toBe(false)
+    expect(canAccessPortalPath('SBU', '/verification', { stage: 'Features' })).toBe(false)
+    expect(
+      canAccessPortalPath('SBU', '/verification', {
+        stage: 'Features',
+        documentVerificationEligibleAt: '2000-01-01T00:00:00',
+      }),
+    ).toBe(true)
+    const beforeDate = getPortalMenu('SBU', { stage: 'Features' })
+    expect(beforeDate.map((item) => item.id)).toEqual(['dashboard', 'tax-invoice', 'appointments'])
+    const afterDate = getPortalMenu('SBU', {
+      stage: 'Features',
+      documentVerificationEligibleAt: '2000-01-01T00:00:00',
+    })
+    expect(afterDate.map((item) => item.id)).toEqual([
       'dashboard',
+      'tax-invoice',
       'verification',
       'referral',
       'customers',
-      'tax-invoice',
+      'appointments',
       'marketing',
     ])
-    expect(menu.find((item) => item.id === 'dashboard')?.locked).toBeFalsy()
-    expect(menu.find((item) => item.id === 'verification')?.locked).toBeFalsy()
-    expect(menu.filter((item) => item.id !== 'dashboard' && item.id !== 'verification').every((item) => item.locked)).toBe(
+    expect(afterDate.find((item) => item.id === 'verification')?.locked).toBeFalsy()
+    expect(afterDate.filter((item) => item.id === 'referral' || item.id === 'customers' || item.id === 'marketing').every((item) => item.locked)).toBe(
       true,
     )
-  })
-
-  it('opens referral only after documents are approved and the eligibility time has passed', () => {
-    const waiting = portalFeaturesFor('SBU', { stage: 'Features', referralEligibleAt: '2000-01-01T00:00:00' })
-    expect(waiting).toEqual(['dashboard', 'verification'])
-    expect(canAccessPortalPath('SBU', '/customer-manager', { stage: 'Features', referralEligibleAt: '2000-01-01T00:00:00' })).toBe(
-      false,
-    )
-    expect(canAccessPortalPath('SBU', '/verification', { stage: 'Features' })).toBe(true)
-    const before = getPortalMenu('SBU', { stage: 'Approved', referralEligibleAt: '2099-01-01T00:00:00' })
-    expect(before.find((item) => item.id === 'customers')?.children).toBeUndefined()
-    const open = portalFeaturesFor('SBU', { stage: 'Approved', referralEligibleAt: '2000-01-01T00:00:00' })
-    expect(open).toContain('referral')
-    expect(open).toContain('verification')
-    const menu = getPortalMenu('SBU', { stage: 'Approved', referralEligibleAt: '2000-01-01T00:00:00' })
+    expect(afterDate.find((item) => item.id === 'customers')?.children).toBeUndefined()
+    const open = portalFeaturesFor('SBU', { stage: 'Approved' })
+    expect(open).toEqual(['dashboard', 'tax-invoice', 'verification', 'referral', 'customers', 'appointments', 'marketing'])
+    const menu = getPortalMenu('SBU', { stage: 'Approved' })
     expect(menu.find((item) => item.id === 'customers')?.children?.map((item) => item.label)).toEqual([
       'My Business Customers',
       'My Referral Customers',
     ])
-    expect(
-      canAccessPortalPath('SBU', '/customer-manager/referral', { stage: 'Approved', referralEligibleAt: '2099-01-01T00:00:00' }),
-    ).toBe(false)
-    expect(
-      canAccessPortalPath('SBU', '/customer-manager/referral', { stage: 'Approved', referralEligibleAt: '2000-01-01T00:00:00' }),
-    ).toBe(true)
+    expect(canAccessPortalPath('SBU', '/customer-manager/referral', { stage: 'Features' })).toBe(false)
+    expect(canAccessPortalPath('SBU', '/customer-manager/referral', { stage: 'Approved' })).toBe(true)
   })
 
-  it('holds a partner on dashboard and verification while documents are in review', () => {
-    expect(portalFeaturesFor('FRP', { stage: 'Waiting for review' })).toEqual(['dashboard', 'verification'])
+  it('keeps partner billing and verification open while later items stay locked', () => {
+    expect(portalFeaturesFor('FRP', { stage: 'Waiting for review' })).toEqual([
+      'dashboard',
+      'tax-invoice',
+      'verification',
+      'appointments',
+    ])
     const menu = getPortalMenu('FRP', { stage: 'Waiting for review' })
     expect(menu.map((item) => item.label)).toEqual([
       'Dashboard',
+      'Billing & Invoices',
       'Document Verification',
-      'ShareBizz Referral links',
-      'My Referral Customers',
+      'Referral Details',
+      'Customer Manager',
+      'Appointment',
+      'ID Card',
+      'Marketing Resources',
     ])
-    expect(menu.filter((item) => item.id === 'referral' || item.id === 'customers').every((item) => item.locked)).toBe(
+    expect(menu.filter((item) => ['referral', 'customers', 'id-card', 'marketing'].includes(item.id)).every((item) => item.locked)).toBe(
       true,
     )
     expect(menu.find((item) => item.id === 'verification')?.locked).toBeFalsy()
+    expect(menu.find((item) => item.id === 'tax-invoice')?.locked).toBeFalsy()
   })
 
-  it('shows the Field Sales Partner menu locked until the plan is paid', () => {
-    expect(portalFeaturesFor('FSP', { stage: 'Payment due' })).toEqual(['dashboard'])
+  it('shows the Field Sales Partner menu in the partner order before approval', () => {
+    expect(portalFeaturesFor('FSP', { stage: 'Payment due' })).toEqual(['dashboard', 'tax-invoice', 'verification', 'appointments'])
     const menu = getPortalMenu('FSP', { stage: 'Payment due' })
     expect(menu.map((item) => item.label)).toEqual([
       'Dashboard',
-      'My Customers',
-      'Referral Links',
+      'Billing & Invoices',
       'Document Verification',
-      'Download Invoice',
+      'Referral Details',
+      'Customer Manager',
+      'Appointment',
+      'ID Card',
+      'Marketing Resources',
     ])
     expect(menu.find((item) => item.id === 'dashboard')?.locked).toBeFalsy()
-    expect(menu.filter((item) => item.id !== 'dashboard').every((item) => item.locked)).toBe(true)
+    expect(menu.find((item) => item.id === 'tax-invoice')?.locked).toBeFalsy()
+    expect(menu.find((item) => item.id === 'verification')?.locked).toBeFalsy()
+    expect(menu.filter((item) => ['referral', 'customers', 'id-card', 'marketing'].includes(item.id)).every((item) => item.locked)).toBe(
+      true,
+    )
+  })
+
+  it('shows Field Sales Team verification first and locks the remaining items until approval', () => {
+    expect(portalFeaturesFor('FST', { stage: 'Document verification' })).toEqual(['dashboard', 'verification', 'appointments'])
+    const menu = getPortalMenu('FST', { stage: 'Document verification' })
+    expect(menu.map((item) => item.label)).toEqual([
+      'Dashboard',
+      'Document Verification',
+      'Sales Details',
+      'Customer Manager',
+      'Appointment',
+      'ID Card',
+      'Marketing Resources',
+    ])
+    expect(menu.filter((item) => item.id !== 'dashboard' && item.id !== 'verification' && item.id !== 'appointments').every((item) => item.locked)).toBe(
+      true,
+    )
+    expect(menu.find((item) => item.id === 'appointments')?.locked).toBeFalsy()
+  })
+})
+
+describe('referral products by user type', () => {
+  it('shows ShareBizz DB Profile and SB Franchise sales for SBU and partners', () => {
+    for (const prefix of ['SBU', 'FRP', 'PSP', 'DMP', 'SMP', 'FSP']) {
+      expect(referralProductsFor(prefix).map((item) => item.label)).toEqual([
+        'ShareBizz DB Profile',
+        'SB Franchise sales',
+      ])
+    }
+  })
+
+  it('adds Print Shop Partner for Field Sales Team', () => {
+    expect(referralProductsFor('FST').map((item) => item.label)).toEqual([
+      'ShareBizz DB Profile',
+      'SB Franchise sales',
+      'Print Shop Partner',
+    ])
   })
 })

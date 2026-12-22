@@ -18,18 +18,19 @@ public static class PortalMenu
     public const string Customers = "customers";
     public const string Marketing = "marketing";
     public const string IdCard = "id-card";
+    public const string Appointments = "appointments";
 
     private static readonly string[] ShareBizzUser =
-        [Dashboard, Verification, Referral, Customers, TaxInvoice, Marketing];
+        [Dashboard, TaxInvoice, Verification, Referral, Customers, Appointments, Marketing];
 
     /// <summary>ShareBizz Profile User — additional items are not assigned yet.</summary>
-    private static readonly string[] ProfileUser = [Dashboard];
+    private static readonly string[] ProfileUser = [Dashboard, Appointments];
 
     private static readonly string[] Partner =
-        [Dashboard, Verification, TaxInvoice, Referral, Customers, IdCard, Marketing];
+        [Dashboard, TaxInvoice, Verification, Referral, Customers, Appointments, IdCard, Marketing];
 
     private static readonly string[] FieldSalesTeamMenu =
-        [Dashboard, Sales, Customers, IdCard, Marketing];
+        [Dashboard, Verification, Sales, Customers, Appointments, IdCard, Marketing];
 
     private static readonly Dictionary<string, string[]> ByPrefix = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -54,9 +55,10 @@ public static class PortalMenu
         OnboardingAccess.Allows(
             user.AssignedRole?.Prefix,
             user.OnboardingStage,
-            OnboardingAccess.EffectiveReferralEligibleAt(user),
+            user.ReferralEligibleAt,
             feature,
-            AppClock.Now);
+            AppClock.Now,
+            OnboardingAccess.EffectiveDocumentVerificationEligibleAt(user));
 
     /// <summary>Referral Details and Sales Details share the referral APIs.</summary>
     public static bool AllowsReferralArea(string? prefix) =>

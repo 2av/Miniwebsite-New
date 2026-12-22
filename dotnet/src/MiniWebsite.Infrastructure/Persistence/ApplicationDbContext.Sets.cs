@@ -28,6 +28,7 @@ public partial class ApplicationDbContext
     IEntitySet<CardService> IApplicationDbContext.CardServices => AppQueries.Set<CardService>();
     IEntitySet<CardGalleryImage> IApplicationDbContext.CardGallery => AppQueries.Set<CardGalleryImage>();
     IEntitySet<CardOffer> IApplicationDbContext.CardOffers => AppQueries.Set<CardOffer>();
+    IEntitySet<CardAppointment> IApplicationDbContext.CardAppointments => AppQueries.Set<CardAppointment>();
     IEntitySet<CardVideo> IApplicationDbContext.CardVideos => AppQueries.Set<CardVideo>();
     IEntitySet<PricingPlan> IApplicationDbContext.PricingPlans => AppQueries.Set<PricingPlan>();
     IEntitySet<PlanCommission> IApplicationDbContext.PlanCommissions => AppQueries.Set<PlanCommission>();

@@ -23,6 +23,7 @@ public interface IApplicationDbContext
     IEntitySet<CardService> CardServices { get; }
     IEntitySet<CardGalleryImage> CardGallery { get; }
     IEntitySet<CardOffer> CardOffers { get; }
+    IEntitySet<CardAppointment> CardAppointments { get; }
     IEntitySet<CardVideo> CardVideos { get; }
     IEntitySet<PricingPlan> PricingPlans { get; }
     IEntitySet<PlanCommission> PlanCommissions { get; }

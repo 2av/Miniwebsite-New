@@ -26,7 +26,12 @@ public partial class PortalService
         var me = await GetMeAsync(email, ct);
         if (!me.Success || me.Data == null) return ApiResult<VerificationStatusDto>.Fail(me.Message ?? "User not found.");
         if (!OnboardingAccess.Allows(
-                me.Data.RolePrefix, me.Data.OnboardingStage, me.Data.ReferralEligibleAt, PortalMenu.Verification, AppClock.Now))
+                me.Data.RolePrefix,
+                me.Data.OnboardingStage,
+                me.Data.ReferralEligibleAt,
+                PortalMenu.Verification,
+                AppClock.Now,
+                me.Data.DocumentVerificationEligibleAt))
             return ApiResult<VerificationStatusDto>.Fail("You do not have access to this page.");
 
         var agreementPaid = OnboardingAccess.DocumentsOpen(
@@ -120,7 +125,8 @@ public partial class PortalService
             rowReviewedAt,
             status,
             remarks,
-            reviewedBy);
+            reviewedBy,
+            ToVerificationPublicUrl);
 
         return ApiResult<VerificationStatusDto>.Ok(new VerificationStatusDto(
             status,
@@ -492,6 +498,134 @@ public partial class PortalService
         {
             try { await _storage.DeleteAsync(key, ct); } catch { /* the database row was not saved */ }
             return ApiResult<VerificationStatusDto>.Fail("Unable to save document: " + ex.Message);
+        }
+
+        return await GetVerificationAsync(email, ct);
+    }
+
+    public async Task<ApiResult<VerificationStatusDto>> SendVerificationCommentAsync(
+        string email,
+        string? comment,
+        Stream? file,
+        string? fileName,
+        string? contentType,
+        long length,
+        CancellationToken ct = default)
+    {
+        email = (email ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(email))
+            return ApiResult<VerificationStatusDto>.Fail("Email is required.");
+
+        var text = (comment ?? "").Trim();
+        if (text.Length > 2000)
+            return ApiResult<VerificationStatusDto>.Fail("Comment is too long.");
+        var hasFile = file != null && length > 0;
+        if (text.Length == 0 && !hasFile)
+            return ApiResult<VerificationStatusDto>.Fail("Enter a comment or attach a file.");
+
+        var user = await FindUserAsync(email, ct);
+        if (user == null)
+            return ApiResult<VerificationStatusDto>.Fail("User not found.");
+
+        var current = await GetVerificationAsync(email, ct);
+        if (!current.Success || current.Data == null)
+            return ApiResult<VerificationStatusDto>.Fail(current.Message ?? "Unable to load verification.");
+        var statusKey = (current.Data.Status ?? "").Trim().ToLowerInvariant();
+        if (statusKey is "approved" or "verified")
+            return ApiResult<VerificationStatusDto>.Fail("Comments are closed after verification is approved.");
+
+        string? storedKey = null;
+        string? storedName = null;
+        if (hasFile)
+        {
+            if (!_storage.IsEnabled)
+                return ApiResult<VerificationStatusDto>.Fail("Cloudflare storage is not configured.");
+            if (length > 2_500_000)
+                return ApiResult<VerificationStatusDto>.Fail("Attachment is too large (max ~2.5MB).");
+
+            var type = (contentType ?? "").Split(';')[0].Trim().ToLowerInvariant();
+            var ext = Path.GetExtension(fileName ?? "").ToLowerInvariant();
+            var image = type is "image/jpeg" or "image/jpg" or "image/png" or "image/gif" or "image/webp"
+                || ext is ".jpg" or ".jpeg" or ".png" or ".gif" or ".webp";
+            var pdf = type == "application/pdf" || ext == ".pdf";
+            if (!image && !pdf)
+                return ApiResult<VerificationStatusDto>.Fail("Please attach an image or PDF (JPG, PNG, GIF, WebP, or PDF).");
+            if (ext is not (".jpg" or ".jpeg" or ".png" or ".gif" or ".webp" or ".pdf"))
+            {
+                ext = type switch
+                {
+                    "image/png" => ".png",
+                    "image/gif" => ".gif",
+                    "image/webp" => ".webp",
+                    "application/pdf" => ".pdf",
+                    _ => ".jpg",
+                };
+            }
+            if (pdf) type = "application/pdf";
+            else if (!type.StartsWith("image/", StringComparison.Ordinal))
+            {
+                type = ext switch
+                {
+                    ".png" => "image/png",
+                    ".gif" => "image/gif",
+                    ".webp" => "image/webp",
+                    _ => "image/jpeg",
+                };
+            }
+
+            using var buffer = new MemoryStream();
+            await file!.CopyToAsync(buffer, ct);
+            var bytes = buffer.ToArray();
+            if (bytes.Length == 0 || bytes.Length > 2_500_000)
+                return ApiResult<VerificationStatusDto>.Fail("Attachment is too large (max ~2.5MB).");
+
+            var stamp = AppClock.Now.ToString("yyMMddHHmmss", CultureInfo.InvariantCulture);
+            storedName = $"{stamp}_comment{ext}";
+            storedKey = _storage.BuildUserKey(user.UserCode, _storage.VerificationPrefix, storedName);
+            try
+            {
+                await _storage.UploadAsync(storedKey, bytes, type, ct);
+            }
+            catch (Exception ex)
+            {
+                return ApiResult<VerificationStatusDto>.Fail("Unable to upload attachment: " + ex.Message);
+            }
+
+            var original = Path.GetFileName(fileName ?? "");
+            await _files.TrackAsync(user.Id, new NewUploadedFile(
+                UploadedFileFolder.Verification,
+                UploadedFileDocument.VerificationComment,
+                string.IsNullOrWhiteSpace(original) ? storedName : original,
+                storedName,
+                storedKey,
+                type,
+                bytes.LongLength), ct);
+        }
+
+        _db.VerificationReviewEvents.Add(new Domain.Entities.VerificationReviewEvent
+        {
+            UserId = user.Id,
+            Kind = "comment",
+            Comment = text.Length == 0 ? null : text,
+            ActorEmail = user.Email,
+            ActorName = user.FullName,
+            AttachmentPath = storedKey,
+            AttachmentName = string.IsNullOrWhiteSpace(fileName) ? storedName : Path.GetFileName(fileName),
+            CreatedAt = AppClock.Now,
+        });
+
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            if (!string.IsNullOrWhiteSpace(storedKey))
+            {
+                try { await _storage.DeleteAsync(storedKey, ct); } catch { /* the comment was not saved */ }
+            }
+            _log.LogError(ex, "Verification comment failed for {Email}", email);
+            return ApiResult<VerificationStatusDto>.Fail("Unable to send the comment. Please try again.");
         }
 
         return await GetVerificationAsync(email, ct);

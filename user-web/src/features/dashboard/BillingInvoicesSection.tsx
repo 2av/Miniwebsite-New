@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { apiGet } from '@/shared/api/client'
 import { useAuthSession } from '@/shared/auth/useAuthSession'
+import { TablePagination, useClientPagination } from '@/components/table'
 
 type MembershipInvoice = {
   invoiceId: number
@@ -65,8 +66,9 @@ export function BillingInvoicesSection() {
   const membership = query.data ?? []
   const loading = Boolean(email) && query.isLoading
   const error = query.error instanceof Error ? query.error.message : query.error ? 'Could not load membership invoices' : null
-
-  const years = [...new Set(membership.map((row) => row.year))].sort((a, b) => b - a)
+  const pager = useClientPagination(membership.length, { initialPageSize: 10, resetKey: email })
+  const pagedMembership = pager.slice(membership)
+  const years = [...new Set(pagedMembership.map((row) => row.year))].sort((a, b) => b - a)
 
   return (
     <div className="card mb-4 sb-dash-panel">
@@ -95,7 +97,7 @@ export function BillingInvoicesSection() {
                     </tr>
                   </thead>
                   <tbody>
-                    {membership.filter((row) => row.year === year).map((row) => (
+                    {pagedMembership.filter((row) => row.year === year).map((row) => (
                       <tr key={row.invoiceId}>
                         <td>{row.invoiceNumber}</td>
                         <td>{row.invoiceDate}</td>
@@ -117,6 +119,15 @@ export function BillingInvoicesSection() {
             </div>
           ))
         )}
+        {!loading && membership.length > 0 ? (
+          <TablePagination
+            total={membership.length}
+            page={pager.page}
+            pageSize={pager.pageSize}
+            onPageChange={pager.setPage}
+            onPageSizeChange={pager.setPageSize}
+          />
+        ) : null}
       </div>
     </div>
   )

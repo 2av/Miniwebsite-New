@@ -174,15 +174,15 @@ public class ReferralCommissionRulesTests
             return items[index + 1];
         }
 
-        Assert.Equal(PortalMenu.TaxInvoice, AfterVerification(PortalMenu.FeaturesFor(RolePrefixes.FranchisePartner)));
+        Assert.Equal(PortalMenu.Referral, AfterVerification(PortalMenu.FeaturesFor(RolePrefixes.FranchisePartner)));
         Assert.Equal(PortalMenu.Referral, AfterVerification(PortalMenu.FeaturesFor(RolePrefixes.ShareBizzUser)));
 
         var duringVerification = OnboardingAccess.OpenFeatures(
             RolePrefixes.FranchisePartner, OnboardingStage.DocumentVerification, null, new DateTime(2026, 11, 27));
-        Assert.DoesNotContain(PortalMenu.TaxInvoice, duringVerification);
+        Assert.Contains(PortalMenu.TaxInvoice, duringVerification);
 
         var ready = OnboardingAccess.OpenFeatures(
             RolePrefixes.FranchisePartner, OnboardingStage.ReadyToSell, null, new DateTime(2026, 11, 27));
-        Assert.Equal(PortalMenu.TaxInvoice, AfterVerification(ready));
+        Assert.Equal(PortalMenu.Referral, AfterVerification(ready));
     }
 }

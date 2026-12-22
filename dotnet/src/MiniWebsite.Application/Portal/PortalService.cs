@@ -114,12 +114,13 @@ public partial class PortalService : IPortalService
             user.AssignedRole?.RoleName,
             user.AssignedRole?.Prefix,
             user.OnboardingStage,
-            OnboardingAccess.EffectiveReferralEligibleAt(user),
+            user.ReferralEligibleAt,
             user.OnboardingStage == OnboardingStage.ReadyToSell
                 && OnboardingAccess.PaysMembership(user.AssignedRole?.Prefix),
             OnboardingAccess.PaysMembership(user.AssignedRole?.Prefix)
                 ? OnboardingAccess.MembershipFeeLabel(user.AssignedRole?.Prefix)
-                : null));
+                : null,
+            OnboardingAccess.EffectiveDocumentVerificationEligibleAt(user)));
     }
 
     /// <summary>One read for the paid-agreement check and the downloadable franchise invoice.</summary>
@@ -308,9 +309,8 @@ public partial class PortalService : IPortalService
     {
         var prefix = user.AssignedRole?.Prefix;
         if (!string.Equals(prefix, RolePrefixes.ShareBizzUser, StringComparison.OrdinalIgnoreCase)) return;
-        var eligibleAt = OnboardingAccess.EffectiveReferralEligibleAt(user);
-        if (user.ReferralUnlockNotifiedAt != null || eligibleAt == null) return;
-        if (!OnboardingAccess.ReferralUnlocked(prefix, eligibleAt, AppClock.Now)) return;
+        if (user.ReferralUnlockNotifiedAt != null) return;
+        if (!OnboardingAccess.ReferralUnlocked(prefix, user.OnboardingStage)) return;
 
         var sent = await _mail.TrySendAsync(EmailLibraryCatalog.ReferralActivation, user.Email, new Dictionary<string, string?>
         {

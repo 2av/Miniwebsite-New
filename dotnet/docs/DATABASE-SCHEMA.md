@@ -177,6 +177,7 @@ Entity `Card`. Primary key `Id`. Indexes: UNIQUE(DbCode) | INDEX(FranchiseeEmail
 | Id | int identity | No |
 | AboutUs | varchar(2000) | Yes |
 | AppointmentBookingEnabled | tinyint(1) | No |
+| AppointmentConfig | longtext | Yes |
 | BusinessHours | longtext | Yes |
 | BusinessOperationArea | longtext | No |
 | BusinessOperationLocations | longtext | Yes |
@@ -191,6 +192,7 @@ Entity `Card`. Primary key `Id`. Indexes: UNIQUE(DbCode) | INDEX(FranchiseeEmail
 | Contact2 | longtext | Yes |
 | CreatedAt | datetime(6) | Yes |
 | DbCode | varchar(16) | Yes |
+| DesignLayout | longtext | Yes |
 | DisplayName | varchar(199) | Yes |
 | DisplayNameChangeCount | int | No |
 | Email | varchar(255) | Yes |
@@ -550,13 +552,15 @@ Entity `FranchiseVerification`. Primary key `Id`. Indexes: UNIQUE(UserId).
 ### verification_review_events
 Entity `VerificationReviewEvent`. Primary key `Id`. Indexes: INDEX(UserId).
 
-One row is one message in the verification thread. `Kind` is `submitted`, `approved`, `rejected`, or `resubmission`.
+One row is one message in the verification thread. `Kind` is `submitted`, `approved`, `rejected`, `resubmission`, or `comment`. A user comment may include one optional attachment.
 
 | Column | Type | Null |
 |---|---|---|
 | Id | int identity | No |
 | ActorEmail | varchar(255) | Yes |
 | ActorName | varchar(150) | Yes |
+| AttachmentName | varchar(255) | Yes |
+| AttachmentPath | varchar(500) | Yes |
 | Comment | varchar(2000) | Yes |
 | CreatedAt | datetime(6) | Yes |
 | Kind | varchar(20) | No |

@@ -1,45 +1,31 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { websiteApi } from '@/features/website/websiteApi'
-import { useProfileEdit, type OwnedOffer, type OwnedProduct, type OwnedService } from '@/features/website/profileEditContext'
+import { useProfileEdit, type OwnedProduct, type OwnedService } from '@/features/website/profileEditContext'
 import { EditorDialog } from '@/features/website/profileEditorUi'
 import { messageOf } from '@/features/website/profileEditorModel'
+import { TablePagination, useClientPagination } from '@/components/table'
+import {
+  appointmentPriceLabel,
+  defaultAppointmentConfig,
+  fillAppointmentMessage,
+  loadLocalAppointmentConfig,
+  parseAppointmentConfig,
+  saveLocalAppointmentConfig,
+  type AppointmentConfig,
+  type PickedService,
+} from '@/features/website/appointmentConfig'
 
-type Source = 'profile' | 'offer' | 'custom'
-
-type CustomService = {
-  id: string
-  name: string
-  price: string
-  category: string
-  active: boolean
-  included: boolean
-}
-
-type Config = {
-  showPricing: boolean
-  includedOff: string[]
-  inactive: string[]
-  priceOverrides: Record<string, string>
-  custom: CustomService[]
-  template: string
-}
-
-type Row = {
+type CatalogOption = {
   key: string
   name: string
   price: string
-  source: Source
-  sourceLabel: string
   category: string
-  active: boolean
-  included: boolean
-  locked: boolean
 }
 
 type Draft = {
   key: string | null
-  source: Source
+  sourceKey: string
   name: string
   price: string
   category: string
@@ -54,102 +40,71 @@ const SAMPLE = {
   time: '11:00 AM',
 }
 
-const DEFAULT_TEMPLATE = `Hello, I would like to request an appointment.
-• Name: {{name}}
-• Mobile: {{mobile}}
-• Service: {{service}}
-• Preferred Date: {{date}}
-• Preferred Time: {{time}}
-• Price: {{price}}
-Please confirm the availability.
-Thank you!`
-
-function storageKey(cardId: number) {
-  return `mw-appt:${cardId}`
+function categoryLabel(source: string) {
+  const value = source.trim()
+  if (!value || value.toLowerCase() === 'system' || /^\d+$/.test(value)) return ''
+  return value
 }
 
-function defaultConfig(): Config {
-  return {
-    showPricing: true,
-    includedOff: [],
-    inactive: [],
-    priceOverrides: {},
-    custom: [],
-    template: DEFAULT_TEMPLATE,
+function catalogOptions(services: OwnedService[], products: OwnedProduct[]): CatalogOption[] {
+  const options: CatalogOption[] = []
+  const seen = new Set<string>()
+  for (const item of products) {
+    const name = item.productName.trim()
+    if (item.id <= 0 || !name) continue
+    const key = `p:${item.id}`
+    seen.add(name.toLowerCase())
+    options.push({
+      key,
+      name,
+      price: item.sellingPrice ? String(item.sellingPrice) : '',
+      category: categoryLabel(item.categorySource),
+    })
   }
-}
-
-function loadConfig(cardId: number): Config {
-  try {
-    const raw = localStorage.getItem(storageKey(cardId))
-    if (!raw) return defaultConfig()
-    const parsed = JSON.parse(raw) as Partial<Config>
-    return {
-      ...defaultConfig(),
-      ...parsed,
-      includedOff: Array.isArray(parsed.includedOff) ? parsed.includedOff : [],
-      inactive: Array.isArray(parsed.inactive) ? parsed.inactive : [],
-      priceOverrides: parsed.priceOverrides && typeof parsed.priceOverrides === 'object' ? parsed.priceOverrides : {},
-      custom: Array.isArray(parsed.custom) ? parsed.custom : [],
-      template: typeof parsed.template === 'string' && parsed.template.trim() ? parsed.template : DEFAULT_TEMPLATE,
-    }
-  } catch {
-    return defaultConfig()
+  for (const item of services) {
+    const name = item.productName.trim()
+    if (item.id <= 0 || !name || seen.has(name.toLowerCase())) continue
+    options.push({
+      key: `s:${item.id}`,
+      name,
+      price: '',
+      category: categoryLabel(item.categorySource),
+    })
   }
-}
-
-function money(amount: number) {
-  if (!amount) return ''
-  return `₹${amount.toLocaleString('en-IN')}`
-}
-
-function priceLabel(value: string) {
-  const trimmed = value.trim()
-  if (!trimmed) return 'On request'
-  if (trimmed.startsWith('₹') || /[a-z]/i.test(trimmed)) return trimmed
-  const amount = Number(trimmed)
-  if (Number.isFinite(amount) && amount > 0) return `₹${amount.toLocaleString('en-IN')}`
-  return trimmed
+  return options
 }
 
 function previewMessage(template: string, service: string, price: string, showPricing: boolean) {
-  const body = template
-    .replaceAll('{{name}}', SAMPLE.name)
-    .replaceAll('{{mobile}}', SAMPLE.mobile)
-    .replaceAll('{{service}}', service || 'Service')
-    .replaceAll('{{date}}', SAMPLE.dateLong)
-    .replaceAll('{{time}}', SAMPLE.time)
-    .replaceAll('{{price}}', showPricing ? price : '')
-  if (showPricing) return body
-  return body
-    .split('\n')
-    .filter((line) => !line.includes('Price:'))
-    .join('\n')
+  return fillAppointmentMessage(
+    template,
+    { name: SAMPLE.name, mobile: SAMPLE.mobile, service, date: SAMPLE.dateLong, time: SAMPLE.time, price },
+    showPricing,
+  )
 }
 
 export function AppointmentDialog({
   cardId,
   email,
   enabled,
+  savedConfig,
   services,
   products,
-  offers,
   onClose,
   onRefresh,
 }: {
   cardId: number
   email: string
   enabled: boolean
+  savedConfig?: string
   services: OwnedService[]
   products: OwnedProduct[]
-  offers: OwnedOffer[]
+  offers?: unknown
   onClose: () => void
   onRefresh: () => Promise<void>
 }) {
   const edit = useProfileEdit()
   const [on, setOn] = useState(enabled)
-  const [config, setConfig] = useState<Config>(() => loadConfig(cardId))
-  const [tab, setTab] = useState<Source>('profile')
+  const [config, setConfig] = useState<AppointmentConfig>(() => parseAppointmentConfig(savedConfig) ?? loadLocalAppointmentConfig(cardId) ?? defaultAppointmentConfig())
   const [query, setQuery] = useState('')
   const [draft, setDraft] = useState<Draft | null>(null)
   const [editingMessage, setEditingMessage] = useState(false)
@@ -158,93 +113,126 @@ export function AppointmentDialog({
   const [notice, setNotice] = useState<string | null>(null)
 
   useEffect(() => {
-    localStorage.setItem(storageKey(cardId), JSON.stringify(config))
-  }, [cardId, config])
+    saveLocalAppointmentConfig(cardId, config)
+    const timer = window.setTimeout(() => {
+      void websiteApi.putAppointmentBooking(cardId, email, { config: JSON.stringify(config) }).catch(() => undefined)
+    }, 400)
+    return () => window.clearTimeout(timer)
+  }, [cardId, email, config])
 
-  const rows = useMemo(() => buildRows(services, products, offers, config), [services, products, offers, config])
-  const counts = {
-    profile: rows.filter((row) => row.source === 'profile').length,
-    offer: rows.filter((row) => row.source === 'offer').length,
-    custom: rows.filter((row) => row.source === 'custom').length,
-  }
+  const catalog = useMemo(() => catalogOptions(services, products), [services, products])
+  const rows = config.picked
   const visible = rows.filter((row) => {
-    if (row.source !== tab) return false
     const q = query.trim().toLowerCase()
     return !q || row.name.toLowerCase().includes(q)
   })
+  const pager = useClientPagination(visible.length, {
+    initialPageSize: 10,
+    resetKey: query.trim(),
+  })
+  const pagedVisible = pager.slice(visible)
   const previewRow = rows.find((row) => row.included && row.active) ?? rows[0]
-  const previewPrice = previewRow ? priceLabel(previewRow.price) : ''
+  const available = catalog.filter((item) => !config.picked.some((row) => row.sourceKey === item.key) || draft?.sourceKey === item.key)
+  const canAdd = catalog.some((item) => !config.picked.some((row) => row.sourceKey === item.key))
+  const previewPrice = previewRow ? appointmentPriceLabel(previewRow.price) : ''
   const previewService = previewRow?.name ?? 'Select a service'
   const message = previewMessage(config.template, previewRow?.name ?? '', previewPrice, config.showPricing)
 
-  function patchRow(key: string, patch: { included?: boolean; active?: boolean; price?: string }) {
-    const custom = config.custom.find((item) => item.id === key)
-    if (custom) {
-      setConfig({
-        ...config,
-        custom: config.custom.map((item) => (item.id === key ? { ...item, ...patch } : item)),
-      })
-      return
-    }
+  function patchRow(id: string, patch: Partial<PickedService>) {
     setConfig({
       ...config,
-      includedOff:
-        patch.included == null ? config.includedOff : patch.included ? config.includedOff.filter((id) => id !== key) : [...new Set([...config.includedOff, key])],
-      inactive:
-        patch.active == null ? config.inactive : patch.active ? config.inactive.filter((id) => id !== key) : [...new Set([...config.inactive, key])],
-      priceOverrides: patch.price == null ? config.priceOverrides : { ...config.priceOverrides, [key]: patch.price },
+      picked: config.picked.map((item) => (item.id === id ? { ...item, ...patch } : item)),
     })
   }
 
-  function openDraft(row?: Row) {
+  function openDraft(row?: PickedService) {
     setError(null)
     if (!row) {
-      setTab('custom')
-      setDraft({ key: null, source: 'custom', name: '', price: '', category: '', active: true })
+      setDraft({ key: null, sourceKey: '', name: '', price: '', category: '', active: true })
       return
     }
     setDraft({
-      key: row.key,
-      source: row.source,
+      key: row.id,
+      sourceKey: row.sourceKey,
       name: row.name,
       price: row.price === 'On request' ? '' : row.price.replace(/^₹/, ''),
-      category: row.category === '—' ? '' : row.category,
+      category: row.category,
       active: row.active,
+    })
+  }
+
+  function chooseProduct(sourceKey: string) {
+    const option = catalog.find((item) => item.key === sourceKey)
+    if (!draft) return
+    if (!option) {
+      setDraft({ ...draft, sourceKey: '', name: '', price: '', category: '' })
+      return
+    }
+    setDraft({
+      ...draft,
+      sourceKey: option.key,
+      name: option.name,
+      price: option.price,
+      category: option.category,
     })
   }
 
   function saveDraft() {
     if (!draft) return
+    if (!draft.sourceKey) {
+      setError('Select a product or service.')
+      return
+    }
     const name = draft.name.trim()
     if (!name) {
       setError('Service name is required.')
       return
     }
-    if (draft.source === 'custom' && draft.key == null) {
-      const id = `c:${crypto.randomUUID()}`
+    if (draft.key == null) {
+      if (config.picked.some((item) => item.sourceKey === draft.sourceKey)) {
+        setError('This product is already added for appointments.')
+        return
+      }
       setConfig({
         ...config,
-        custom: [...config.custom, { id, name, price: draft.price.trim(), category: draft.category.trim(), active: draft.active, included: true }],
+        picked: [
+          ...config.picked,
+          {
+            id: `a:${crypto.randomUUID()}`,
+            sourceKey: draft.sourceKey,
+            name,
+            price: draft.price.trim(),
+            category: draft.category.trim(),
+            active: draft.active,
+            included: true,
+          },
+        ],
       })
-    } else if (draft.source === 'custom' && draft.key) {
+    } else {
       setConfig({
         ...config,
-        custom: config.custom.map((item) =>
-          item.id === draft.key ? { ...item, name, price: draft.price.trim(), category: draft.category.trim(), active: draft.active } : item,
+        picked: config.picked.map((item) =>
+          item.id === draft.key
+            ? { ...item, name, price: draft.price.trim(), category: draft.category.trim(), active: draft.active }
+            : item,
         ),
       })
-    } else if (draft.key) {
-      patchRow(draft.key, { price: draft.price.trim(), active: draft.active })
     }
     setDraft(null)
     setError(null)
+  }
+
+  function removePicked(id: string) {
+    setConfig({ ...config, picked: config.picked.filter((item) => item.id !== id) })
+    if (draft?.key === id) setDraft(null)
   }
 
   async function persist(next: 'offers' | 'gallery' | null) {
     setBusy(true)
     setError(null)
     try {
-      await websiteApi.putAppointmentBooking(cardId, email, on)
+      saveLocalAppointmentConfig(cardId, config)
+      await websiteApi.putAppointmentBooking(cardId, email, { enabled: on, config: JSON.stringify(config) })
       await onRefresh()
       setNotice('Saved')
       if (next === 'offers') edit?.openDialog({ kind: 'offers', surface: 'page' })
@@ -300,20 +288,9 @@ export function AppointmentDialog({
                 </span>
                 <div>
                   <h2>Services Available for Appointment</h2>
-                  <p>Select the services to be shown in the appointment service dropdown. You can include services from your DB Profile, Special Offers and add custom services.</p>
+                  <p>Add products from your catalogue. Changes here apply only to appointment booking and do not change the product.</p>
                 </div>
               </header>
-              <div className="ap-tabs" role="tablist">
-                <button type="button" className={tab === 'profile' ? 'is-on' : ''} onClick={() => setTab('profile')}>
-                  DB Profile Services ({counts.profile})
-                </button>
-                <button type="button" className={tab === 'offer' ? 'is-on' : ''} onClick={() => setTab('offer')}>
-                  Special Offer Services ({counts.offer})
-                </button>
-                <button type="button" className={tab === 'custom' ? 'is-on' : ''} onClick={() => setTab('custom')}>
-                  + Custom Services ({counts.custom})
-                </button>
-              </div>
               <div className="ap-tools">
                 <input
                   placeholder="Search service by name..."
@@ -321,15 +298,33 @@ export function AppointmentDialog({
                   onChange={(event) => setQuery(event.target.value)}
                   aria-label="Search service by name"
                 />
-                <button type="button" className="ap-add" onClick={() => openDraft()}>
-                  + Add Custom Service
+                <button type="button" className="ap-add" onClick={() => openDraft()} disabled={!canAdd && draft == null}>
+                  + Add Service
                 </button>
               </div>
+              {catalog.length === 0 ? <p className="ap-empty">Add products in Products & Services first. They will appear in this dropdown.</p> : null}
+              {catalog.length > 0 && !canAdd && !draft ? <p className="ap-empty">All added products are already on this appointment list.</p> : null}
               {draft ? (
                 <div className="ap-draft">
                   <label>
+                    Product / Service
+                    <select
+                      value={draft.sourceKey}
+                      disabled={draft.key != null}
+                      onChange={(event) => chooseProduct(event.target.value)}
+                    >
+                      <option value="">Select product or service</option>
+                      {available.map((item) => (
+                        <option key={item.key} value={item.key}>
+                          {item.name}
+                          {item.category ? ` · ${item.category}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
                     Service name
-                    <input value={draft.name} disabled={draft.source !== 'custom'} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+                    <input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
                   </label>
                   <label>
                     Price (₹)
@@ -337,7 +332,7 @@ export function AppointmentDialog({
                   </label>
                   <label>
                     Category
-                    <input value={draft.category} disabled={draft.source !== 'custom'} onChange={(event) => setDraft({ ...draft, category: event.target.value })} />
+                    <input value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value })} />
                   </label>
                   <label className="ap-check">
                     <input type="checkbox" checked={draft.active} onChange={(event) => setDraft({ ...draft, active: event.target.checked })} />
@@ -348,12 +343,12 @@ export function AppointmentDialog({
                       Cancel
                     </button>
                     <button type="button" className="ap-next" onClick={saveDraft}>
-                      Save
+                      {draft.key == null ? 'Add' : 'Save'}
                     </button>
                   </div>
                 </div>
               ) : null}
-              {visible.length === 0 ? <p className="ap-empty">No services in this list yet.</p> : null}
+              {catalog.length > 0 && visible.length === 0 ? <p className="ap-empty">No appointment services added yet.</p> : null}
               {visible.length > 0 ? (
                 <div className="ap-table-wrap">
                   <table>
@@ -362,29 +357,25 @@ export function AppointmentDialog({
                         <th aria-label="Include" />
                         <th>Service Name</th>
                         <th>Pricing</th>
-                        <th>Source / Type</th>
                         <th>Category</th>
                         <th>Status</th>
                         <th>Action</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {visible.map((row) => (
-                        <tr key={row.key}>
+                      {pagedVisible.map((row) => (
+                        <tr key={row.id}>
                           <td>
                             <input
                               type="checkbox"
                               checked={row.included}
                               aria-label={`Include ${row.name}`}
-                              onChange={(event) => patchRow(row.key, { included: event.target.checked })}
+                              onChange={(event) => patchRow(row.id, { included: event.target.checked })}
                             />
                           </td>
                           <td>{row.name}</td>
-                          <td>{priceLabel(row.price)}</td>
-                          <td>
-                            <span className={`ap-source is-${row.source}`}>{row.sourceLabel}</span>
-                          </td>
-                          <td>{row.category}</td>
+                          <td>{appointmentPriceLabel(row.price)}</td>
+                          <td>{row.category || '—'}</td>
                           <td>
                             <span className={row.active ? 'ap-status is-on' : 'ap-status'}>{row.active ? 'Active' : 'Inactive'}</span>
                           </td>
@@ -392,12 +383,24 @@ export function AppointmentDialog({
                             <button type="button" className="ap-edit" onClick={() => openDraft(row)}>
                               Edit
                             </button>
+                            <button type="button" className="ap-remove" onClick={() => removePicked(row.id)}>
+                              Remove
+                            </button>
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
+              ) : null}
+              {visible.length > 0 ? (
+                <TablePagination
+                  total={visible.length}
+                  page={pager.page}
+                  pageSize={pager.pageSize}
+                  onPageChange={pager.setPage}
+                  onPageSizeChange={pager.setPageSize}
+                />
               ) : null}
             </section>
           </div>
@@ -492,61 +495,6 @@ function Switch({ on, label, onClick }: { on: boolean; label: string; onClick: (
   )
 }
 
-function profileRow(key: string, name: string, category: string, price: string, config: Config): Row {
-  return {
-    key,
-    name,
-    price: config.priceOverrides[key] || price,
-    source: 'profile',
-    sourceLabel: 'DB Profile Service',
-    category: category.trim() || '—',
-    active: !config.inactive.includes(key),
-    included: !config.includedOff.includes(key),
-    locked: true,
-  }
-}
-
-function buildRows(services: OwnedService[], products: OwnedProduct[], offers: OwnedOffer[], config: Config): Row[] {
-  const namedServices = services.filter((item) => item.id > 0 && item.productName.trim())
-  const serviceNames = new Set(namedServices.map((item) => item.productName.trim().toLowerCase()))
-  const profileRows: Row[] = namedServices.map((item) => {
-    const match = products.find((product) => product.productName.trim().toLowerCase() === item.productName.trim().toLowerCase())
-    return profileRow(`s:${item.id}`, item.productName, item.categorySource, match ? money(match.sellingPrice) : '', config)
-  })
-  for (const item of products) {
-    if (item.id <= 0 || !item.productName.trim() || serviceNames.has(item.productName.trim().toLowerCase())) continue
-    profileRows.push(profileRow(`p:${item.id}`, item.productName, item.categorySource, money(item.sellingPrice), config))
-  }
-  const offerRows: Row[] = offers
-    .filter((item) => item.id > 0 && item.offerTitle.trim())
-    .map((item) => {
-      const key = `o:${item.id}`
-      return {
-        key,
-        name: item.offerTitle,
-        price: config.priceOverrides[key] || '',
-        source: 'offer',
-        sourceLabel: 'Special Offer (Linked)',
-        category: item.badge && item.badge !== 'Offer' ? item.badge : '—',
-        active: !config.inactive.includes(key),
-        included: !config.includedOff.includes(key),
-        locked: true,
-      }
-    })
-  const customRows: Row[] = config.custom.map((item) => ({
-    key: item.id,
-    name: item.name,
-    price: item.price,
-    source: 'custom',
-    sourceLabel: 'Custom Service',
-    category: item.category.trim() || '—',
-    active: item.active,
-    included: item.included,
-    locked: false,
-  }))
-  return [...profileRows, ...offerRows, ...customRows]
-}
-
 const APPOINTMENT_CSS = `
 .ap { color: #1e1b4b; font-family: Poppins, system-ui, sans-serif; }
 .ap-lead { margin: 0 0 8px; color: #64748b; font-size: 14px; }
@@ -575,8 +523,9 @@ const APPOINTMENT_CSS = `
 .ap-tools { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
 .ap-tools input { flex: 1; }
 .ap-add, .ap-next { border: 0; border-radius: 12px; background: #6C2EFF; color: #fff; height: 40px; padding: 0 14px; font-weight: 700; }
-.ap-draft { display: grid; grid-template-columns: 1.4fr 0.8fr 1fr auto; gap: 10px; align-items: end; margin-bottom: 12px; padding: 12px; border: 1px solid #ece7fb; border-radius: 14px; background: #faf8ff; }
+.ap-draft { display: grid; grid-template-columns: 1.3fr 1.2fr 0.7fr 1fr auto auto; gap: 10px; align-items: end; margin-bottom: 12px; padding: 12px; border: 1px solid #ece7fb; border-radius: 14px; background: #faf8ff; }
 .ap-draft label, .ap-check { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; color: #334155; }
+.ap-draft select, .ap-draft input[type='text'], .ap-draft input:not([type]), .ap-tools input { width: 100%; box-sizing: border-box; min-height: 40px; border: 1px solid #e6e8ef; border-radius: 10px; padding: 8px 10px; font: inherit; color: #1e1b4b; background: #fff; }
 .ap-check { flex-direction: row; align-items: center; height: 44px; }
 .ap-draft-actions { display: flex; gap: 8px; }
 .ap-draft-actions button { height: 40px; border-radius: 12px; padding: 0 12px; background: #fff; border: 1px solid #d9ccff; color: #6C2EFF; font-weight: 700; }
@@ -591,7 +540,9 @@ const APPOINTMENT_CSS = `
 .ap-status { color: #94a3b8; }
 .ap-status.is-on { color: #16a34a; }
 .ap-status.is-on::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #22c55e; margin-right: 6px; }
-.ap-edit { border: 0; background: transparent; color: #6C2EFF; font-weight: 700; padding: 0; }
+.ap-edit, .ap-remove { border: 0; background: transparent; font-weight: 700; padding: 0; cursor: pointer; }
+.ap-edit { color: #6C2EFF; margin-right: 10px; }
+.ap-remove { color: #e11d48; }
 .ap-side { display: flex; flex-direction: column; gap: 12px; }
 .ap-form { background: #fff7fb; border-color: #f5d0e6; }
 .ap-form-card { margin-top: 12px; border: 1px solid #f3d3e4; border-radius: 16px; background: #fff; padding: 12px; }
@@ -618,8 +569,7 @@ const APPOINTMENT_CSS = `
 @media (max-width: 640px) {
   .ap-toggle { grid-template-columns: 36px minmax(0, 1fr); }
   .ap-switch { grid-column: 1 / -1; justify-self: start; }
-  .ap-tabs { flex-direction: column; }
-  .ap-tabs button, .ap-add, .ap-back, .ap-next { width: 100%; }
+  .ap-add, .ap-back, .ap-next { width: 100%; }
   .ap-tools, .ap-foot > div { flex-direction: column; align-items: stretch; }
   .ap-draft { grid-template-columns: 1fr; }
 }

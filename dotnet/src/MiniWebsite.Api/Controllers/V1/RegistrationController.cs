@@ -41,7 +41,7 @@ public class RegistrationController : ControllerBase
     }
 
     [HttpGet("offer")]
-    public async Task<ActionResult<ApiResult<decimal>>> Offer([FromQuery] string code, CancellationToken ct)
+    public async Task<ActionResult<ApiResult<ReferralOfferPreviewDto>>> Offer([FromQuery] string code, CancellationToken ct)
     {
         var result = await _offers.PreviewAsync(code, ct);
         return result.Success ? Ok(result) : BadRequest(result);
@@ -102,6 +102,9 @@ public class RegistrationController : ControllerBase
     public async Task<ActionResult<ApiResult<RegistrationStartedResponse>>> StartFranchisee(
         [FromBody] FranchiseeRegisterRequest request, CancellationToken ct)
     {
+        if (!TryBindReferralInvite(request, out request, out var inviteError))
+            return BadRequest(ApiResult<RegistrationStartedResponse>.Fail(inviteError));
+
         var validation = await _franchiseeValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
             return BadRequest(ApiResult<RegistrationStartedResponse>.Fail("Validation failed.", ToErrors(validation)));
@@ -134,6 +137,45 @@ public class RegistrationController : ControllerBase
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
+    [HttpPost("print-shop")]
+    public async Task<ActionResult<ApiResult<RegistrationStartedResponse>>> StartPrintShop(
+        [FromBody] FranchiseeRegisterRequest request, CancellationToken ct)
+    {
+        if (!TryBindReferralInvite(request, out request, out var inviteError))
+            return BadRequest(ApiResult<RegistrationStartedResponse>.Fail(inviteError));
+
+        var validation = await _franchiseeValidator.ValidateAsync(request, ct);
+        if (!validation.IsValid)
+            return BadRequest(ApiResult<RegistrationStartedResponse>.Fail("Validation failed.", ToErrors(validation)));
+
+        var result = await _registration.StartPrintShopAsync(request, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    [HttpPost("print-shop/verify-otp")]
+    public async Task<ActionResult<ApiResult<RegistrationCompletedResponse>>> VerifyPrintShop(
+        [FromBody] VerifyOtpRequest request, CancellationToken ct)
+    {
+        var validation = await _otpValidator.ValidateAsync(request, ct);
+        if (!validation.IsValid)
+            return BadRequest(ApiResult<RegistrationCompletedResponse>.Fail("Validation failed.", ToErrors(validation)));
+
+        var result = await _registration.VerifyPrintShopOtpAsync(request, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    [HttpPost("print-shop/resend-otp")]
+    public async Task<ActionResult<ApiResult<RegistrationStartedResponse>>> ResendPrintShop(
+        [FromBody] ResendOtpRequest request, CancellationToken ct)
+    {
+        var validation = await _resendValidator.ValidateAsync(request, ct);
+        if (!validation.IsValid)
+            return BadRequest(ApiResult<RegistrationStartedResponse>.Fail("Validation failed.", ToErrors(validation)));
+
+        var result = await _registration.ResendPrintShopOtpAsync(request, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
     [HttpGet("partner")]
     public async Task<ActionResult<ApiResult<PartnerInvitePreview>>> PreviewPartner(
         [FromQuery] string token, CancellationToken ct)
@@ -148,6 +190,26 @@ public class RegistrationController : ControllerBase
     {
         var result = await _invites.CompleteAsync(request, ct);
         return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    private bool TryBindReferralInvite(
+        FranchiseeRegisterRequest request,
+        out FranchiseeRegisterRequest bound,
+        out string error)
+    {
+        bound = request;
+        error = "";
+        if (string.IsNullOrWhiteSpace(request.InviteToken)) return true;
+
+        var opened = _invites.OpenReferralInvite(request.InviteToken);
+        if (!opened.Success || opened.Data == null)
+        {
+            error = opened.Message ?? "This registration link is invalid.";
+            return false;
+        }
+
+        bound = request with { Email = opened.Data.Email, ReferralCode = opened.Data.ReferralCode };
+        return true;
     }
 
     private static Dictionary<string, string[]> ToErrors(FluentValidation.Results.ValidationResult validation) =>

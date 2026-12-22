@@ -246,7 +246,9 @@ public class PublicCardService : IPublicCardService
             galleryUrls,
             videoUrls,
             paymentQrs,
-            card.AppointmentBookingEnabled);
+            card.AppointmentBookingEnabled,
+            card.AppointmentConfig,
+            card.DesignLayout);
     }
 
     private Task<IReadOnlyList<PublicPaymentQrDto>> LoadPaymentQrsAsync(Card card, CancellationToken ct)

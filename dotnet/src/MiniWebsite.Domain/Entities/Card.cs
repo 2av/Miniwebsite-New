@@ -60,12 +60,17 @@ public class Card
     public string BusinessProfileType { get; set; } = "";
     /// <summary>When true, the public profile shows appointment booking.</summary>
     public bool AppointmentBookingEnabled { get; set; }
+    /// <summary>JSON appointment services, pricing flag, and WhatsApp template.</summary>
+    public string? AppointmentConfig { get; set; }
+    /// <summary>JSON bottom navigation and section layout for the public profile.</summary>
+    public string? DesignLayout { get; set; }
 
     public ICollection<CardVideo> Videos { get; set; } = new List<CardVideo>();
     public ICollection<CardProduct> Products { get; set; } = new List<CardProduct>();
     public ICollection<CardService> Services { get; set; } = new List<CardService>();
     public ICollection<CardGalleryImage> GalleryImages { get; set; } = new List<CardGalleryImage>();
     public ICollection<CardOffer> Offers { get; set; } = new List<CardOffer>();
+    public ICollection<CardAppointment> Appointments { get; set; } = new List<CardAppointment>();
     public CardSlugHistory? SlugHistory { get; set; }
 
     // --- Legacy DigiCard property aliases (NotMapped) for Application service parity ---

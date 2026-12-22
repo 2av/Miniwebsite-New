@@ -20,7 +20,8 @@ public record PortalMeDto(
     string? OnboardingStage = null,
     DateTime? ReferralEligibleAt = null,
     bool ReadyToInitiateSales = false,
-    string? MembershipFeeLabel = null);
+    string? MembershipFeeLabel = null,
+    DateTime? DocumentVerificationEligibleAt = null);
 
 public record ProfileImageUploadDto(string ImagePath, string ProfileImageUrl);
 
@@ -182,7 +183,9 @@ public record VerificationHistoryItemDto(
     string? Comment,
     string? Actor,
     string AtDisplay,
-    bool FromAdmin);
+    bool FromAdmin,
+    string? AttachmentUrl = null,
+    string? AttachmentName = null);
 
 public record SubmitVerificationRequest(
     string Email,

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { websiteApi } from '@/features/website/websiteApi'
+import { loadLocalAppointmentConfig } from '@/features/website/appointmentConfig'
 import type { WebsiteOutletContext } from '@/features/website/WebsiteBuilderLayout'
 import { PublicCardPage } from '@/features/public-card/PublicCardPage'
 import {
@@ -41,6 +42,18 @@ export function ProfileEditorPage() {
         websiteApi.getPayment(cardId, email),
       ])
     const urls = ((videoRaw.urls ?? videoRaw.Urls) as unknown[]) || []
+    let appointmentConfig = field(companyRaw, 'appointmentConfig')
+    if (!appointmentConfig) {
+      const local = loadLocalAppointmentConfig(cardId)
+      if (local.picked.length > 0) {
+        appointmentConfig = JSON.stringify(local)
+        try {
+          await websiteApi.putAppointmentBooking(cardId, email, { config: appointmentConfig })
+        } catch {
+          /* Public card can still read this browser's saved appointment list. */
+        }
+      }
+    }
     const next: OwnerData = {
       slug: field(business, 'slug') || String(cardId),
       company: companyFrom(companyRaw),
@@ -77,6 +90,7 @@ export function ProfileEditorPage() {
       logoUrl: field(companyRaw, 'logoUrl'),
       heroUrl: field(companyRaw, 'heroImageUrl'),
       appointmentBookingEnabled: boolField(companyRaw, 'appointmentBookingEnabled'),
+      appointmentConfig,
     }
     dataRef.current = next
     setData(next)

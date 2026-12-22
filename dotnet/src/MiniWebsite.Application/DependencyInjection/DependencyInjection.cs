@@ -27,6 +27,7 @@ using MiniWebsite.Application.DigiCards;
 using MiniWebsite.Application.Registration;
 using MiniWebsite.Application.Users;
 using MiniWebsite.Application.Website;
+using MiniWebsite.Application.Appointments;
 using MiniWebsite.Application.PublicSite;
 using MiniWebsite.Application.Payments;
 using MiniWebsite.Application.Portal;
@@ -73,6 +74,7 @@ public static class DependencyInjection
         services.AddScoped<IAdminSalesChannelPartnersService, AdminSalesChannelPartnersService>();
         services.AddScoped<IPublicSiteService, PublicSiteService>();
         services.AddScoped<IPublicCardService, PublicCardService>();
+        services.AddScoped<IAppointmentService, AppointmentService>();
         services.AddScoped<IPortalService, PortalService>();
         services.AddScoped<IReferralOfferService, ReferralOfferService>();
         services.AddScoped<IUploadedFileTracker, UploadedFileTracker>();

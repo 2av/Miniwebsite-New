@@ -5,10 +5,10 @@ public class AppOptions
     public const string SectionName = "App";
 
     /// <summary>
-    /// Days after an SBU DB Profile payment before referral features open.
-    /// Development uses <c>App:SbReferralLockDays</c> in appsettings.Development.json.
+    /// Days after an SBU DB Profile payment before Document Verification appears.
+    /// Development uses <c>App:SbDocumentVerificationDays</c> in appsettings.Development.json.
     /// </summary>
-    public int SbReferralLockDays { get; set; } = 45;
+    public int SbDocumentVerificationDays { get; set; } = 30;
 
     public string PublicHost { get; set; } = "sharebizz.com";
 

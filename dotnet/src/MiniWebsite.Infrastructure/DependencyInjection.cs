@@ -25,8 +25,8 @@ public static class DependencyInjection
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
         services.Configure<RazorpayOptions>(configuration.GetSection(RazorpayOptions.SectionName));
         services.Configure<AppOptions>(configuration.GetSection(AppOptions.SectionName));
-        OnboardingAccess.UseReferralLockDays(
-            configuration.GetSection(AppOptions.SectionName).GetValue<int?>("SbReferralLockDays") ?? 45);
+        OnboardingAccess.UseDocumentVerificationDays(
+            configuration.GetSection(AppOptions.SectionName).GetValue<int?>("SbDocumentVerificationDays") ?? 30);
         services.Configure<R2Options>(configuration.GetSection(R2Options.SectionName));
         services.Configure<AdminSeedOptions>(configuration.GetSection(AdminSeedOptions.SectionName));
 

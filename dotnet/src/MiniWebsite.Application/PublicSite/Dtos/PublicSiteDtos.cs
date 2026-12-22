@@ -62,7 +62,9 @@ public record PublicCardPayloadDto(
     IReadOnlyList<string> GalleryUrls,
     IReadOnlyList<string> VideoUrls,
     IReadOnlyList<PublicPaymentQrDto> PaymentQrs,
-    bool AppointmentBookingEnabled = false);
+    bool AppointmentBookingEnabled = false,
+    string? AppointmentConfig = null,
+    string? DesignLayout = null);
 
 public record PublicBusinessHourDto(string Days, string Hours);
 public record PublicSocialLinkDto(string Icon, string Url);

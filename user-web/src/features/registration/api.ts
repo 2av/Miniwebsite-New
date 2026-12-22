@@ -39,7 +39,7 @@ export const INDIAN_STATES = [
   'Puducherry',
 ] as const
 
-export type RegistrationKind = 'customer' | 'franchisee'
+export type RegistrationKind = 'customer' | 'franchisee' | 'print-shop'
 
 export function startRegistration(kind: RegistrationKind, body: Record<string, unknown>) {
   return apiSend<{ email: string; message: string }>('post', `/api/v1/registration/${kind}`, body)

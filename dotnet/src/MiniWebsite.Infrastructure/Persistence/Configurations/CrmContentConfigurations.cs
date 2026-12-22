@@ -55,6 +55,7 @@ public class CrmContentConfigurations :
         builder.Property(x => x.ReferredEmail).HasMaxLength(255).IsRequired();
         builder.Property(x => x.Amount).HasPrecision(12, 2);
         builder.Property(x => x.PartnerDiscount).HasPrecision(12, 2);
+        builder.Property(x => x.OfferCode).HasMaxLength(16);
         builder.Property(x => x.Status).HasMaxLength(20);
         builder.Property(x => x.IsCollaboration).HasMaxLength(10);
         builder.Property(x => x.CommissionCode).HasMaxLength(30);

@@ -22,7 +22,13 @@ export function RegisterPage({ kind }: Props) {
   const [params] = useSearchParams()
   const refFromUrl = params.get('ref') || ''
   const offerFromUrl = params.get('offer') || ''
-  const [offerDiscount, setOfferDiscount] = useState<number | null>(null)
+  const [offerPreview, setOfferPreview] = useState<{
+    discountAmount: number
+    discountYear1: number
+    discountYear2: number
+    discountYear3: number
+    planCategory: string
+  } | null>(null)
   const token = params.get('token') || ''
   const invite = params.get('invite') || ''
   const emailFromUrl = invite ? '' : (params.get('email') ?? '')
@@ -39,14 +45,23 @@ export function RegisterPage({ kind }: Props) {
             role: 'CUSTOMER' as UserRole,
             autoLogin: true,
           }
-        : {
-            title: 'Franchisee Registration',
-            subtitle: 'Create an account to become a franchise partner',
-            backTo: '/login',
-            successPath: '/registration/franchisee/success',
-            role: 'FRANCHISEE' as UserRole,
-            autoLogin: false,
-          },
+        : kind === 'print-shop'
+          ? {
+              title: 'Print Shop Partner Registration',
+              subtitle: 'Create an account to become a Print Shop Partner',
+              backTo: '/login',
+              successPath: '/registration/print-shop/success',
+              role: 'FRANCHISEE' as UserRole,
+              autoLogin: false,
+            }
+          : {
+              title: 'Franchisee Registration',
+              subtitle: 'Create an account to become a franchise partner',
+              backTo: '/login',
+              successPath: '/registration/franchisee/success',
+              role: 'FRANCHISEE' as UserRole,
+              autoLogin: false,
+            },
     [kind],
   )
 
@@ -113,10 +128,17 @@ export function RegisterPage({ kind }: Props) {
     let cancelled = false
     ;(async () => {
       try {
-        const amount = await apiGet<number>('/api/v1/registration/offer', { code: offerFromUrl })
-        if (!cancelled) setOfferDiscount(Number(amount))
+        const raw = await apiGet<Record<string, unknown>>('/api/v1/registration/offer', { code: offerFromUrl })
+        if (cancelled) return
+        setOfferPreview({
+          discountAmount: Number(raw.discountAmount ?? raw.DiscountAmount ?? 0),
+          discountYear1: Number(raw.discountYear1 ?? raw.DiscountYear1 ?? 0),
+          discountYear2: Number(raw.discountYear2 ?? raw.DiscountYear2 ?? 0),
+          discountYear3: Number(raw.discountYear3 ?? raw.DiscountYear3 ?? 0),
+          planCategory: String(raw.planCategory ?? raw.PlanCategory ?? ''),
+        })
       } catch {
-        if (!cancelled) setOfferDiscount(null)
+        if (!cancelled) setOfferPreview(null)
       }
     })()
     return () => {
@@ -264,8 +286,16 @@ export function RegisterPage({ kind }: Props) {
           {meta.title}
         </h2>
         <p className="text-white">{meta.subtitle}</p>
-        {offerDiscount != null && offerDiscount > 0 ? (
-          <p className="text-white">A discount of ₹{offerDiscount} will be applied when you pay for your Digital Business Profile.</p>
+        {offerPreview &&
+        (offerPreview.discountAmount > 0 ||
+          offerPreview.discountYear1 > 0 ||
+          offerPreview.discountYear2 > 0 ||
+          offerPreview.discountYear3 > 0) ? (
+          <p className="text-white">
+            {kind === 'franchisee' || offerPreview.planCategory === 'Franchise'
+              ? `A discount of ₹${offerPreview.discountAmount} will be applied when you pay for your Franchise Partner plan.`
+              : `A discount of ₹${offerPreview.discountYear1} for 1 Year, ₹${offerPreview.discountYear2} for 2 Years, and ₹${offerPreview.discountYear3} for 3 Years will be applied when you pay for your Digital Business Profile.`}
+          </p>
         ) : null}
 
         {step === 'otp' ? (

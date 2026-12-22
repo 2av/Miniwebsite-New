@@ -22,7 +22,8 @@ public record DbProfilePlanDto(
     decimal SaveAmount,
     decimal? PerMonthApprox,
     string? Badge,
-    string? LockLabel);
+    string? LockLabel,
+    decimal PartnerDiscount = 0);
 
 public record DbProfileCheckoutPageDto(
     int CardId,

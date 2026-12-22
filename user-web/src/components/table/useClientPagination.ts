@@ -14,7 +14,7 @@ export type ClientPagination = {
   setPage: (page: number) => void
   setPageSize: (size: number) => void
   slice: <T>(rows: T[]) => T[]
-  /** Show pager when total exceeds the default page size (10). */
+  /** Show pager when the table has rows. Default page size is 10. */
   showPager: boolean
 }
 
@@ -62,6 +62,6 @@ export function useClientPagination(total: number, options: Options = {}): Clien
     setPage,
     setPageSize,
     slice,
-    showPager: total > 10,
+    showPager: total > 0,
   }
 }

@@ -12,6 +12,8 @@ public interface IWebsiteService
 
     Task<ApiResult<ThemeDto>> GetThemeAsync(int cardId, string ownerEmail, CancellationToken ct = default);
     Task<ApiResult<ThemeDto>> UpdateThemeAsync(int cardId, string ownerEmail, UpdateThemeRequest request, CancellationToken ct = default);
+    Task<ApiResult<DesignLayoutDto>> GetDesignLayoutAsync(int cardId, string ownerEmail, CancellationToken ct = default);
+    Task<ApiResult<DesignLayoutDto>> UpdateDesignLayoutAsync(int cardId, string ownerEmail, UpdateDesignLayoutRequest request, CancellationToken ct = default);
     Task<ApiResult<IReadOnlyList<ThemeCatalogItemDto>>> ListThemesAsync(CancellationToken ct = default);
 
     Task<ApiResult<CompanyDetailsDto>> GetCompanyDetailsAsync(int cardId, string ownerEmail, CancellationToken ct = default);
@@ -30,6 +32,14 @@ public interface IWebsiteService
     Task<ApiResult<VideosDto>> GetVideosAsync(int cardId, string ownerEmail, CancellationToken ct = default);
     Task<ApiResult<VideosDto>> UpdateVideosAsync(int cardId, string ownerEmail, UpdateVideosRequest request, CancellationToken ct = default);
 
+    Task<ApiResult<ProductCategoryListDto>> ListProductCategoriesAsync(
+        int cardId,
+        string ownerEmail,
+        string? businessCategory = null,
+        string? search = null,
+        int page = 1,
+        int pageSize = 20,
+        CancellationToken ct = default);
     Task<ApiResult<IReadOnlyList<ProductDto>>> ListProductsAsync(int cardId, string ownerEmail, CancellationToken ct = default);
     Task<ApiResult<ProductDto>> CreateProductAsync(int cardId, string ownerEmail, UpsertProductRequest request, CancellationToken ct = default);
     Task<ApiResult<ProductDto>> UpdateProductAsync(int cardId, string ownerEmail, int productId, UpsertProductRequest request, CancellationToken ct = default);

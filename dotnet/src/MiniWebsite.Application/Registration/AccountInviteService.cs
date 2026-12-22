@@ -16,7 +16,15 @@ public interface IAccountInviteService
 {
     Task<ApiResult> SendPartnerInviteAsync(string email, string rolePrefix, int? invitedByUserId, CancellationToken ct = default);
     Task<ApiResult> SendFranchiseRegistrationLinkAsync(string email, string name, CancellationToken ct = default);
-    Task<ApiResult> SendCustomerReferralInviteAsync(string referrerEmail, string prospectEmail, CancellationToken ct = default);
+    Task<ApiResult> SendCustomerReferralInviteAsync(
+        string referrerEmail,
+        string prospectEmail,
+        string? registrationType = null,
+        CancellationToken ct = default,
+        decimal discountAmount = 0,
+        decimal discountYear1 = 0,
+        decimal discountYear2 = 0,
+        decimal discountYear3 = 0);
     string SealReferralInvite(string email, string referralCode);
     ApiResult<ReferralInvitePreview> OpenReferralInvite(string token);
     Task<ApiResult<PartnerInvitePreview>> PreviewAsync(string token, CancellationToken ct = default);
@@ -51,6 +59,7 @@ public class AccountInviteService : IAccountInviteService
     private readonly IPasswordHasher _passwords;
     private readonly ILibraryEmailSender _mail;
     private readonly IReferralEarningLookup _earnings;
+    private readonly IReferralOfferService _offers;
     private readonly AppOptions _app;
     private readonly JwtOptions _jwt;
 
@@ -59,6 +68,7 @@ public class AccountInviteService : IAccountInviteService
         IPasswordHasher passwords,
         ILibraryEmailSender mail,
         IReferralEarningLookup earnings,
+        IReferralOfferService offers,
         IOptions<AppOptions> app,
         IOptions<JwtOptions> jwt)
     {
@@ -66,6 +76,7 @@ public class AccountInviteService : IAccountInviteService
         _passwords = passwords;
         _mail = mail;
         _earnings = earnings;
+        _offers = offers;
         _app = app.Value;
         _jwt = jwt.Value;
     }
@@ -167,7 +178,14 @@ public class AccountInviteService : IAccountInviteService
     }
 
     public async Task<ApiResult> SendCustomerReferralInviteAsync(
-        string referrerEmail, string prospectEmail, CancellationToken ct = default)
+        string referrerEmail,
+        string prospectEmail,
+        string? registrationType = null,
+        CancellationToken ct = default,
+        decimal discountAmount = 0,
+        decimal discountYear1 = 0,
+        decimal discountYear2 = 0,
+        decimal discountYear3 = 0)
     {
         referrerEmail = (referrerEmail ?? "").Trim().ToLowerInvariant();
         prospectEmail = (prospectEmail ?? "").Trim().ToLowerInvariant();
@@ -179,13 +197,20 @@ public class AccountInviteService : IAccountInviteService
         var referrer = await _db.Users.Include(u => u.AssignedRole)
             .FirstOrDefaultAsync(u => u.Email.ToLower() == referrerEmail, ct);
         if (referrer == null) return ApiResult.Fail("User not found.");
+        var prefix = referrer.AssignedRole?.Prefix;
+        var feature = PortalMenu.Allows(prefix, PortalMenu.Referral) ? PortalMenu.Referral : PortalMenu.Sales;
         if (!OnboardingAccess.Allows(
-                referrer.AssignedRole?.Prefix,
+                prefix,
                 referrer.OnboardingStage,
-                OnboardingAccess.EffectiveReferralEligibleAt(referrer),
-                PortalMenu.Referral,
-                AppClock.Now))
+                referrer.ReferralEligibleAt,
+                feature,
+                AppClock.Now,
+                OnboardingAccess.EffectiveDocumentVerificationEligibleAt(referrer)))
             return ApiResult.Fail("Referral is not open for this account yet.");
+
+        var product = ReferralInviteProducts.Resolve(prefix, registrationType);
+        if (product == null)
+            return ApiResult.Fail("This registration type is not available for your account.");
 
         var code = (referrer.Referral.ReferralCode ?? "").Trim();
         if (code.Length == 0) return ApiResult.Fail("Your referral code is not ready yet.");
@@ -195,16 +220,35 @@ public class AccountInviteService : IAccountInviteService
             return ApiResult.Fail("This email address is already registered.");
 
         var link = _app.SiteBaseUrl.TrimEnd('/')
-            + "/registration?ref=" + Uri.EscapeDataString(code)
+            + product.Path + "?ref=" + Uri.EscapeDataString(code)
             + "&invite=" + Uri.EscapeDataString(SealReferralInvite(prospectEmail, code));
+        var inviteText = product.InviteText;
+        if (discountAmount > 0 || discountYear1 > 0 || discountYear2 > 0 || discountYear3 > 0)
+        {
+            var created = await _offers.CreateAsync(
+                referrerEmail, discountAmount, prospectEmail, ct, product.Id, notifyRecipient: false,
+                discountYear1, discountYear2, discountYear3);
+            if (!created.Success || created.Data == null)
+                return ApiResult.Fail(created.Message ?? "The discount could not be added to this invitation.");
+            link += "&offer=" + Uri.EscapeDataString(created.Data.Code);
+            var payFor = product.Id == ReferralInviteProducts.Franchise
+                ? "Franchise Partner payment"
+                : "Digital Business Profile payment";
+            var amountText = product.Id == ReferralInviteProducts.DbProfile
+                ? ReferralOfferService.YearDiscountText(
+                    created.Data.DiscountYear1, created.Data.DiscountYear2, created.Data.DiscountYear3)
+                : "₹" + created.Data.DiscountAmount.ToString("0.##");
+            inviteText += " A discount of " + amountText
+                + " will be applied when you complete your " + payFor + ".";
+        }
+        await ReferralCustomerStore.EnsureAsync(_db, referrer, prospectEmail, null, null, ct);
         try
         {
             await _mail.SendAsync(EmailLibraryCatalog.RegistrationInvitation, prospectEmail, new Dictionary<string, string?>
             {
-                ["user_type"] = "ShareBizz User",
+                ["user_type"] = product.UserType,
                 ["registration_link"] = link,
-                ["invitation_context"] = EmailLibraryMessages.Paragraph(
-                    "A ShareBizz user invited you to create a Digital Business Profile. Open the link above to register."),
+                ["invitation_context"] = EmailLibraryMessages.Paragraph(inviteText),
             }, ct: ct);
         }
         catch
@@ -212,7 +256,6 @@ public class AccountInviteService : IAccountInviteService
             return ApiResult.Fail("The invitation could not be emailed.");
         }
 
-        await ReferralCustomerStore.EnsureAsync(_db, referrer, prospectEmail, null, null, ct);
         return ApiResult.Ok("Invitation sent to " + prospectEmail + ".");
     }
 

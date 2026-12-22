@@ -90,6 +90,9 @@ namespace MiniWebsite.Infrastructure.Persistence.Migrations
                     b.Property<bool>("AppointmentBookingEnabled")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<string>("AppointmentConfig")
+                        .HasColumnType("longtext");
+
                     b.Property<string>("BusinessHours")
                         .HasColumnType("longtext");
 
@@ -141,6 +144,9 @@ namespace MiniWebsite.Infrastructure.Persistence.Migrations
                     b.Property<string>("DbCode")
                         .HasMaxLength(16)
                         .HasColumnType("varchar(16)");
+
+                    b.Property<string>("DesignLayout")
+                        .HasColumnType("longtext");
 
                     b.Property<string>("DisplayName")
                         .HasMaxLength(199)
@@ -275,6 +281,63 @@ namespace MiniWebsite.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_cards_CardStatus", "`CardStatus` IS NULL OR `CardStatus` IN ('Active', 'Suspended', 'Inactive', 'InActive')");
                         });
+                });
+
+            modelBuilder.Entity("MiniWebsite.Domain.Entities.CardAppointment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CardId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<string>("Mobile")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("PreferredDate")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("PreferredTime")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Price")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("ServiceName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CardId");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.ToTable("card_appointments", (string)null);
                 });
 
             modelBuilder.Entity("MiniWebsite.Domain.Entities.CardGalleryImage", b =>
@@ -1241,6 +1304,14 @@ namespace MiniWebsite.Infrastructure.Persistence.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("varchar(150)");
 
+                    b.Property<string>("AttachmentName")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("AttachmentPath")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
                     b.Property<string>("Comment")
                         .HasMaxLength(2000)
                         .HasColumnType("varchar(2000)");
@@ -2048,6 +2119,10 @@ namespace MiniWebsite.Infrastructure.Persistence.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("varchar(10)");
 
+                    b.Property<string>("OfferCode")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
                     b.Property<decimal>("PartnerDiscount")
                         .HasPrecision(12, 2)
                         .HasColumnType("decimal(12,2)");
@@ -2130,6 +2205,23 @@ namespace MiniWebsite.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("DiscountAmount")
                         .HasPrecision(12, 2)
                         .HasColumnType("decimal(12,2)");
+
+                    b.Property<decimal>("DiscountYear1")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<decimal>("DiscountYear2")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<decimal>("DiscountYear3")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<string>("PlanCategory")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
 
                     b.Property<string>("RecipientEmail")
                         .HasMaxLength(255)
@@ -2757,6 +2849,17 @@ namespace MiniWebsite.Infrastructure.Persistence.Migrations
                     b.Navigation("FranchiseeUser");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("MiniWebsite.Domain.Entities.CardAppointment", b =>
+                {
+                    b.HasOne("MiniWebsite.Domain.Entities.Card", "Card")
+                        .WithMany("Appointments")
+                        .HasForeignKey("CardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Card");
                 });
 
             modelBuilder.Entity("MiniWebsite.Domain.Entities.CardGalleryImage", b =>
@@ -3388,6 +3491,8 @@ namespace MiniWebsite.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("MiniWebsite.Domain.Entities.Card", b =>
                 {
+                    b.Navigation("Appointments");
+
                     b.Navigation("GalleryImages");
 
                     b.Navigation("Offers");

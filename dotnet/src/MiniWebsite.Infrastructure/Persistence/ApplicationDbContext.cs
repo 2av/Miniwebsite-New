@@ -29,6 +29,7 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<CardService> CardServices => Set<CardService>();
     public DbSet<CardGalleryImage> CardGallery => Set<CardGalleryImage>();
     public DbSet<CardOffer> CardOffers => Set<CardOffer>();
+    public DbSet<CardAppointment> CardAppointments => Set<CardAppointment>();
     public DbSet<CardVideo> CardVideos => Set<CardVideo>();
     public DbSet<PricingPlan> PricingPlans => Set<PricingPlan>();
     public DbSet<PlanCommission> PlanCommissions => Set<PlanCommission>();

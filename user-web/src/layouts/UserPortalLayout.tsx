@@ -155,8 +155,8 @@ export function UserPortalLayout() {
         const prefix = String(pick(raw, 'rolePrefix', 'RolePrefix') ?? '').trim().toUpperCase()
         setGate({
           stage: String(pick(raw, 'onboardingStage', 'OnboardingStage') ?? '') || null,
-          referralEligibleAt:
-            (pick(raw, 'referralEligibleAt', 'ReferralEligibleAt') as string | null) ?? null,
+          documentVerificationEligibleAt:
+            (pick(raw, 'documentVerificationEligibleAt', 'DocumentVerificationEligibleAt') as string | null) ?? null,
         })
         if (prefix) {
           setRolePrefix(prefix)

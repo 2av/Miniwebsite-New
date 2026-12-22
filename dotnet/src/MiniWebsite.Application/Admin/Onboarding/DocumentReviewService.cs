@@ -88,11 +88,13 @@ public class DocumentReviewService : IDocumentReviewService
 
     private readonly IApplicationDbContext _db;
     private readonly ILibraryEmailSender _mail;
+    private readonly IObjectStorage _storage;
 
-    public DocumentReviewService(IApplicationDbContext db, ILibraryEmailSender mail)
+    public DocumentReviewService(IApplicationDbContext db, ILibraryEmailSender mail, IObjectStorage storage)
     {
         _db = db;
         _mail = mail;
+        _storage = storage;
     }
 
     public async Task<ApiResult<DocumentReviewPageDto>> ListAsync(DocumentReviewQuery query, CancellationToken ct = default)
@@ -198,7 +200,8 @@ public class DocumentReviewService : IDocumentReviewService
 
         var status = string.IsNullOrWhiteSpace(row?.Status) ? "pending" : row!.Status.Trim();
         var submitted = HasSubmission(row);
-        var history = VerificationHistory.Build(events, row?.SubmittedAt, row?.ReviewedAt, status, row?.AdminRemarks, row?.ReviewedBy);
+        var history = VerificationHistory.Build(
+            events, row?.SubmittedAt, row?.ReviewedAt, status, row?.AdminRemarks, row?.ReviewedBy, AttachmentUrl);
 
         return ApiResult<VerificationReviewDetailsDto>.Ok(new VerificationReviewDetailsDto(
             user.Id,
@@ -452,5 +455,12 @@ public class DocumentReviewService : IDocumentReviewService
             ["required_correction"] = remarks,
             ["dashboard_link"] = link,
         }, ct: ct);
+    }
+
+    private string? AttachmentUrl(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        var stored = path.Trim();
+        return _storage.PublicUrl(stored) ?? _storage.VerificationReadUrl(stored);
     }
 }

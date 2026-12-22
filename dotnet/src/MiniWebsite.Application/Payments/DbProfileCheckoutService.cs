@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using MiniWebsite.Application.Admin.EmailTemplates;
@@ -63,7 +62,7 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
                 false,
                 SellerState,
                 BillingFromUser(payer),
-                await LoadPlansAsync(ct),
+                await LoadPlansAsync(payer.Id, ct),
                 await FirstProfileIsFreeAsync(payer, 0, ct)));
         }
 
@@ -71,7 +70,7 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
         if (!loaded.Success) return ApiResult<DbProfileCheckoutPageDto>.Fail(loaded.Message ?? "DB Profile not found.");
 
         var (user, card) = loaded.Data;
-        var plans = await LoadPlansAsync(ct);
+        var plans = await LoadPlansAsync(user.Id, ct);
         return ApiResult<DbProfileCheckoutPageDto>.Ok(new DbProfileCheckoutPageDto(
             card.Id,
             card.CompanyName,
@@ -341,7 +340,7 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
             EmailLibraryMessages.PaymentSuccess(
                 user.FirstName,
                 invoice,
-                _mail.Page("dashboard/invoices/" + invoice.Id.ToString(CultureInfo.InvariantCulture)),
+                _mail.Page("tax-invoice"),
                 EmailLibraryMessages.Paragraph(
                     "Your Digital Business Profile payment is confirmed and the profile is active.")),
             EmailReplyMailbox.Billing,
@@ -439,7 +438,7 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
         return ApiResult<(User, Card)>.Ok((user, card));
     }
 
-    private async Task<IReadOnlyList<DbProfilePlanDto>> LoadPlansAsync(CancellationToken ct)
+    private async Task<IReadOnlyList<DbProfilePlanDto>> LoadPlansAsync(int userId, CancellationToken ct)
     {
         var rows = await _db.PricingPlans.AsNoTracking()
             .Where(p => p.PlanCategory == PlanCommissionValues.CategoryDbProfile && p.Status == PlanCommissionValues.StatusActive)
@@ -447,10 +446,17 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
             .ThenBy(p => p.Id)
             .ToListAsync(ct);
 
-        return rows.Select(ToPlan).ToList();
+        var plans = new List<DbProfilePlanDto>(rows.Count);
+        foreach (var row in rows)
+        {
+            var discount = await _earnings.CheckoutPartnerDiscountAsync(
+                userId, row.PlanName, row.PlanCategory, row.OfferedPrice, ct);
+            plans.Add(ToPlan(row, discount));
+        }
+        return plans;
     }
 
-    private static DbProfilePlanDto ToPlan(PricingPlan plan)
+    private static DbProfilePlanDto ToPlan(PricingPlan plan, decimal partnerDiscount = 0)
     {
         var originalGst = Inclusive(plan.OriginalPrice, plan.OriginalPriceGst);
         var offeredGst = Inclusive(plan.OfferedPrice, plan.OfferedPriceGst);
@@ -484,7 +490,8 @@ public class DbProfileCheckoutService : IDbProfileCheckoutService
             save,
             perMonth,
             badge,
-            lockLabel);
+            lockLabel,
+            partnerDiscount);
     }
 
     private async Task<ApiResult<decimal>> PromoDiscountAsync(User user, decimal offeredPrice, string? promoCode, CancellationToken ct)

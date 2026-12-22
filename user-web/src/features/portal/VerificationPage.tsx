@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { apiGet, apiSend, ApiError } from '@/shared/api/client'
+import { apiGet, apiSend, apiUploadForm, ApiError } from '@/shared/api/client'
 import { useAuthSession } from '@/shared/auth/useAuthSession'
 import { PortalPageHeader } from '@/components/layout/PortalPageHeader'
 import { lookupIndianPin, type PinPlace } from '@/features/portal/pinLookup'
@@ -42,6 +42,8 @@ type HistoryItem = {
   actor?: string | null
   atDisplay: string
   fromAdmin: boolean
+  attachmentUrl?: string | null
+  attachmentName?: string | null
 }
 
 type FormState = {
@@ -104,6 +106,8 @@ function normalizeHistory(raw: unknown): HistoryItem[] {
       actor: (pick(row, 'actor', 'Actor') as string | null) ?? null,
       atDisplay: text(pick(row, 'atDisplay', 'AtDisplay')),
       fromAdmin: Boolean(pick(row, 'fromAdmin', 'FromAdmin')),
+      attachmentUrl: (pick(row, 'attachmentUrl', 'AttachmentUrl') as string | null) ?? null,
+      attachmentName: (pick(row, 'attachmentName', 'AttachmentName') as string | null) ?? null,
     }
   })
 }
@@ -346,6 +350,10 @@ export function VerificationPage() {
   })
   const [viewer, setViewer] = useState<{ title: string; html: string } | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [comment, setComment] = useState('')
+  const [commentFile, setCommentFile] = useState<File | null>(null)
+  const [commentBusy, setCommentBusy] = useState(false)
+  const [commentNotice, setCommentNotice] = useState<string | null>(null)
   const [agreementBusy, setAgreementBusy] = useState<'view' | 'download' | null>(null)
   const [errorTick, setErrorTick] = useState(0)
   const [places, setPlaces] = useState<PinPlace[]>([])
@@ -375,6 +383,39 @@ export function VerificationPage() {
   }, [verificationQuery.error])
 
   const locked = Boolean(data?.isLocked)
+
+  async function sendComment(event: React.FormEvent) {
+    event.preventDefault()
+    if (!session?.email || !data) return
+    const statusKey = data.status.trim().toLowerCase()
+    if (statusKey === 'approved' || statusKey === 'verified') return
+    const text = comment.trim()
+    if (!text && !commentFile) {
+      setCommentNotice('Enter a comment or attach a file.')
+      return
+    }
+    if (commentFile && commentFile.size > 2_500_000) {
+      setCommentNotice('Attachment is too large (max ~2.5MB).')
+      return
+    }
+    setCommentBusy(true)
+    setCommentNotice(null)
+    try {
+      const body = new FormData()
+      body.append('email', session.email)
+      body.append('comment', text)
+      if (commentFile) body.append('file', commentFile)
+      const res = await apiUploadForm<unknown>('/api/v1/portal/verification-comment', body)
+      setComment('')
+      setCommentFile(null)
+      setCommentNotice(res.message || 'Comment sent.')
+      await queryClient.invalidateQueries({ queryKey: ['portal-verification', session.email] })
+    } catch (err) {
+      setCommentNotice(err instanceof Error ? err.message : 'Unable to send the comment.')
+    } finally {
+      setCommentBusy(false)
+    }
+  }
 
   useEffect(() => {
     if (locked) return
@@ -507,6 +548,7 @@ export function VerificationPage() {
   }
 
   const status = data ? statusView(data.status) : null
+  const canSendComment = Boolean(data) && status?.label !== 'Approved'
   const districts = useMemo(() => {
     const list = [...new Set(places.map((place) => place.district))]
     return list.length ? list : form.district ? [form.district] : []
@@ -870,6 +912,72 @@ export function VerificationPage() {
         </form>
       ) : null}
 
+      {data && (canSendComment || data.history.some((item) => item.kind === 'comment' || item.comment)) ? (
+        <section className="dv-comment">
+          <h2>Comment</h2>
+          {canSendComment ? (
+            <p className="dv-help">Send a message to the ShareBizz verification team. You can attach one file if needed.</p>
+          ) : null}
+          {data.history.some((item) => item.kind === 'comment' || item.comment) ? (
+            <ol className="dv-thread-list">
+              {data.history
+                .filter((item) => item.kind === 'comment' || Boolean(item.comment) || Boolean(item.attachmentUrl))
+                .map((item, index) => (
+                  <li key={`${item.kind}-${item.atDisplay}-${index}`} className={item.fromAdmin ? `is-${item.kind}` : 'is-submitted'}>
+                    <div>
+                      <strong>{item.fromAdmin ? 'ShareBizz team' : 'You'}</strong>
+                      <span>{item.atDisplay}</span>
+                    </div>
+                    {item.comment ? <p>{item.comment}</p> : null}
+                    {item.attachmentUrl ? (
+                      <p>
+                        <a href={item.attachmentUrl} target="_blank" rel="noopener noreferrer">
+                          {item.attachmentName || 'View attachment'}
+                        </a>
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+            </ol>
+          ) : null}
+          {canSendComment ? (
+            <form className="dv-comment-form" onSubmit={(event) => void sendComment(event)}>
+              <label htmlFor="dv-comment-text">Message</label>
+              <textarea
+                id="dv-comment-text"
+                value={comment}
+                maxLength={2000}
+                rows={4}
+                placeholder="Write your comment or question"
+                onChange={(event) => setComment(event.target.value)}
+              />
+              <label className="dv-comment-file">
+                <span>Attachment (optional)</span>
+                <input
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,image/jpeg,image/png,image/gif,image/webp,application/pdf"
+                  onChange={(event) => setCommentFile(event.target.files?.[0] ?? null)}
+                />
+                {commentFile ? (
+                  <em>
+                    {commentFile.name}
+                    <button type="button" onClick={() => setCommentFile(null)}>
+                      Remove
+                    </button>
+                  </em>
+                ) : (
+                  <em>JPG, PNG, GIF, WebP, or PDF. Max 2.5MB.</em>
+                )}
+              </label>
+              <button type="submit" className="dv-comment-send" disabled={commentBusy}>
+                {commentBusy ? 'Sending…' : 'Send'}
+              </button>
+              {commentNotice ? <p className="dv-comment-notice">{commentNotice}</p> : null}
+            </form>
+          ) : null}
+        </section>
+      ) : null}
+
       {historyOpen ? (
         <div className="mw-modal is-open" role="dialog" aria-modal aria-label="Review history" onClick={() => setHistoryOpen(false)}>
           <div className="mw-modal-backdrop" />
@@ -888,6 +996,13 @@ export function VerificationPage() {
                     </div>
                     {item.actor ? <p className="dv-thread-actor">{item.fromAdmin ? 'Reviewer' : 'You'}: {item.actor}</p> : null}
                     {item.comment ? <p>{item.comment}</p> : null}
+                    {item.attachmentUrl ? (
+                      <p>
+                        <a href={item.attachmentUrl} target="_blank" rel="noopener noreferrer">
+                          {item.attachmentName || 'View attachment'}
+                        </a>
+                      </p>
+                    ) : null}
                   </li>
                 ))}
               </ol>

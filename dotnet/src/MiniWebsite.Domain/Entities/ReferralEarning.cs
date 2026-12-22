@@ -17,6 +17,8 @@ public class ReferralEarning
     public decimal Amount { get; set; }
     /// <summary>Rupees the referring partner gave the customer from this commission. Subtracted from <see cref="Amount"/>.</summary>
     public decimal PartnerDiscount { get; set; }
+    /// <summary>Referral offer used at registration. Checkout reads the discount for the plan that is paid.</summary>
+    public string? OfferCode { get; set; }
     public string IsCollaboration { get; set; } = "NO";
     public DateTime? PaymentDate { get; set; }
     public int? CouponId { get; set; }

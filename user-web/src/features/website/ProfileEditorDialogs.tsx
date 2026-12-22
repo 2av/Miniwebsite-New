@@ -394,6 +394,7 @@ export function EditorDialogs({
         cardId={cardId}
         email={email}
         enabled={data.appointmentBookingEnabled}
+        savedConfig={data.appointmentConfig}
         services={data.services}
         products={data.products}
         offers={data.offers}

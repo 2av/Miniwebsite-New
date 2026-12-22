@@ -18,7 +18,9 @@ public record FranchiseeRegisterRequest(
     string Email,
     string Phone,
     string Password,
-    string? ReferralCode = null);
+    string? ReferralCode = null,
+    string? InviteToken = null,
+    string? OfferCode = null);
 
 public record VerifyOtpRequest(string Email, string Otp);
 

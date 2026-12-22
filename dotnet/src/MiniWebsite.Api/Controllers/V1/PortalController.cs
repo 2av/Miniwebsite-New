@@ -4,6 +4,7 @@ using MiniWebsite.Application.Admin.Invoices;
 using MiniWebsite.Application.Admin.KitManagement.Dtos;
 using MiniWebsite.Application.Common.Models;
 using MiniWebsite.Application.Admin.Onboarding;
+using MiniWebsite.Application.Appointments;
 using MiniWebsite.Application.Portal;
 using MiniWebsite.Application.Portal.Dtos;
 using MiniWebsite.Application.Registration;
@@ -22,25 +23,29 @@ public class PortalController : ControllerBase
     private readonly IAccountInviteService _invites;
     private readonly IFieldSalesAdminService _fieldSales;
     private readonly IReferralOfferService _offers;
+    private readonly IAppointmentService _appointments;
 
     public PortalController(
         IPortalService portal,
         IPayoutAcceptanceService payouts,
         IAccountInviteService invites,
         IFieldSalesAdminService fieldSales,
-        IReferralOfferService offers)
+        IReferralOfferService offers,
+        IAppointmentService appointments)
     {
         _portal = portal;
         _payouts = payouts;
         _invites = invites;
         _fieldSales = fieldSales;
         _offers = offers;
+        _appointments = appointments;
     }
 
     [HttpGet("referral-discount")]
-    public async Task<ActionResult<ApiResult<ReferralDiscountTermsDto>>> ReferralDiscount([FromQuery] string email, CancellationToken ct)
+    public async Task<ActionResult<ApiResult<ReferralDiscountTermsDto>>> ReferralDiscount(
+        [FromQuery] string email, [FromQuery] string? registrationType, CancellationToken ct)
     {
-        var result = await _offers.TermsAsync(email, ct);
+        var result = await _offers.TermsAsync(email, registrationType, ct);
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
@@ -48,7 +53,19 @@ public class PortalController : ControllerBase
     public async Task<ActionResult<ApiResult<ReferralDiscountLinkDto>>> CreateReferralDiscount(
         [FromBody] CreateReferralDiscountRequest request, CancellationToken ct)
     {
-        var result = await _offers.CreateAsync(request.Email, request.DiscountAmount, request.RecipientEmail, ct);
+        var result = await _offers.CreateAsync(
+            request.Email, request.DiscountAmount, request.RecipientEmail, ct, request.RegistrationType, request.NotifyRecipient,
+            request.DiscountYear1, request.DiscountYear2, request.DiscountYear3);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    [HttpGet("appointments")]
+    public async Task<ActionResult<ApiResult<IReadOnlyList<AppointmentDto>>>> Appointments(
+        [FromQuery] string email, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+            return BadRequest(ApiResult<IReadOnlyList<AppointmentDto>>.Fail("email is required."));
+        var result = await _appointments.ListForOwnerAsync(email, ct);
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
@@ -60,13 +77,22 @@ public class PortalController : ControllerBase
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
-    public record SendReferralInviteRequest(string Email, string ProspectEmail);
+    public record SendReferralInviteRequest(
+        string Email,
+        string ProspectEmail,
+        string? RegistrationType = null,
+        decimal DiscountAmount = 0,
+        decimal DiscountYear1 = 0,
+        decimal DiscountYear2 = 0,
+        decimal DiscountYear3 = 0);
 
     [HttpPost("referral-invite")]
     public async Task<ActionResult<ApiResult>> ReferralInvite(
         [FromBody] SendReferralInviteRequest request, CancellationToken ct)
     {
-        var result = await _invites.SendCustomerReferralInviteAsync(request.Email, request.ProspectEmail, ct);
+        var result = await _invites.SendCustomerReferralInviteAsync(
+            request.Email, request.ProspectEmail, request.RegistrationType, ct, request.DiscountAmount,
+            request.DiscountYear1, request.DiscountYear2, request.DiscountYear3);
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
@@ -184,6 +210,29 @@ public class PortalController : ControllerBase
         if (string.IsNullOrWhiteSpace(email))
             return BadRequest(ApiResult<VerificationStatusDto>.Fail("email is required."));
         var result = await _portal.DeleteVerificationDocumentAsync(email, kind, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    [HttpPost("verification-comment")]
+    [RequestSizeLimit(3_000_000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 3_000_000)]
+    public async Task<ActionResult<ApiResult<VerificationStatusDto>>> SendVerificationComment(
+        [FromForm] string email,
+        [FromForm] string? comment,
+        IFormFile? file,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+            return BadRequest(ApiResult<VerificationStatusDto>.Fail("email is required."));
+        await using var stream = file?.OpenReadStream();
+        var result = await _portal.SendVerificationCommentAsync(
+            email,
+            comment,
+            stream,
+            file?.FileName,
+            file?.ContentType,
+            file?.Length ?? 0,
+            ct);
         return result.Success ? Ok(result) : BadRequest(result);
     }
 

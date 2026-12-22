@@ -80,6 +80,10 @@ export type PublicCard = {
   PaymentQrs?: PaymentQr[]
   appointmentBookingEnabled?: boolean
   AppointmentBookingEnabled?: boolean
+  appointmentConfig?: string | null
+  AppointmentConfig?: string | null
+  designLayout?: string | null
+  DesignLayout?: string | null
 }
 
 export type BusinessHour = { days?: string; Days?: string; hours?: string; Hours?: string }

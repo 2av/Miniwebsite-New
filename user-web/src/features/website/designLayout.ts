@@ -64,14 +64,29 @@ export function defaultDesignLayout(): DesignLayout {
   }
 }
 
+export function parseDesignLayout(raw: unknown): DesignLayout | null {
+  if (raw == null || raw === '') return null
+  try {
+    const parsed = typeof raw === 'string' ? (JSON.parse(raw) as Partial<DesignLayout>) : (raw as Partial<DesignLayout>)
+    if (!parsed || typeof parsed !== 'object') return null
+    return normalizeDesignLayout(parsed)
+  } catch {
+    return null
+  }
+}
+
 export function readDesignLayout(cardId: number): DesignLayout | null {
   try {
     const raw = localStorage.getItem(storageKey(cardId))
     if (!raw) return null
-    return normalizeDesignLayout(JSON.parse(raw) as Partial<DesignLayout>)
+    return parseDesignLayout(raw)
   } catch {
     return null
   }
+}
+
+export function resolveDesignLayout(cardId: number | undefined, remote: unknown): DesignLayout | null {
+  return parseDesignLayout(remote) ?? (cardId && cardId > 0 ? readDesignLayout(cardId) : null)
 }
 
 export function writeDesignLayout(cardId: number, layout: DesignLayout) {
@@ -100,13 +115,13 @@ export function normalizeDesignLayout(parsed: Partial<DesignLayout>): DesignLayo
 }
 
 export function designLayoutCss(layout: DesignLayout) {
-  const rules = ['body.mw-profile-editing .app-container.mw-design-ordered { display: flex; flex-direction: column; }']
+  const rules = ['.app-container.mw-design-ordered { display: flex; flex-direction: column; }']
   layout.sections.forEach((section, index) => {
     const def = SECTION_DEFS.find((item) => item.id === section.id)
     if (!def) return
-    rules.push(`body.mw-profile-editing .app-container.mw-design-ordered ${def.target} { order: ${index}; }`)
+    rules.push(`.app-container.mw-design-ordered ${def.target} { order: ${index}; }`)
     if (!section.on && !def.fixed) {
-      rules.push(`body.mw-profile-editing ${def.target} { display: none !important; }`)
+      rules.push(`${def.target} { display: none !important; }`)
     }
   })
   return rules.join('\n')

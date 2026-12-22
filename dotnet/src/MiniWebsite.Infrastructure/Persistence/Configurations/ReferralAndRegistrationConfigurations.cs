@@ -68,7 +68,11 @@ public class ReferralOfferConfiguration : IEntityTypeConfiguration<ReferralOffer
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Code).HasMaxLength(16).IsRequired();
         builder.Property(x => x.DiscountAmount).HasPrecision(12, 2);
+        builder.Property(x => x.DiscountYear1).HasPrecision(12, 2);
+        builder.Property(x => x.DiscountYear2).HasPrecision(12, 2);
+        builder.Property(x => x.DiscountYear3).HasPrecision(12, 2);
         builder.Property(x => x.RecipientEmail).HasMaxLength(255);
+        builder.Property(x => x.PlanCategory).HasMaxLength(40).IsRequired();
         builder.HasIndex(x => x.Code).IsUnique();
         builder.HasIndex(x => x.ReferrerUserId);
         builder.HasOne(x => x.ReferrerUser).WithMany().HasForeignKey(x => x.ReferrerUserId).OnDelete(DeleteBehavior.Cascade);

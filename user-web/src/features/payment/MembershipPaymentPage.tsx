@@ -81,6 +81,7 @@ export function MembershipPaymentPage() {
   const [promoInput, setPromoInput] = useState('')
   const [appliedPromo, setAppliedPromo] = useState('')
   const [promoDiscount, setPromoDiscount] = useState(0)
+  const [partnerDiscount, setPartnerDiscount] = useState(0)
   const [promoNote, setPromoNote] = useState<string | null>(null)
   const [agreed, setAgreed] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -97,6 +98,7 @@ export function MembershipPaymentPage() {
         setRolePrefix(String(pick(raw, 'rolePrefix', 'RolePrefix') ?? session?.rolePrefix ?? '').toUpperCase())
         setSellerState(String(pick(raw, 'sellerState', 'SellerState') ?? 'Haryana'))
         setPaid(Boolean(pick(raw, 'alreadyPaid', 'AlreadyPaid')))
+        setPartnerDiscount(Number(pick(raw, 'partnerDiscount', 'PartnerDiscount') ?? 0) || 0)
         const billing = (pick(raw, 'billing', 'Billing') ?? {}) as Record<string, unknown>
         setName(String(pick(billing, 'name', 'Name') ?? session?.name ?? ''))
         setEmail(String(pick(billing, 'email', 'Email') ?? payerEmail))
@@ -133,8 +135,8 @@ export function MembershipPaymentPage() {
   const plan = plans.find((item) => item.id === planId) ?? plans[0] ?? null
   const franchise = rolePrefix === 'FRP'
   const quote = useMemo(
-    () => (plan ? quoteFromOffered(plan.offeredPrice, promoDiscount, state, sellerState) : null),
-    [plan, promoDiscount, state, sellerState],
+    () => (plan ? quoteFromOffered(plan.offeredPrice, promoDiscount + partnerDiscount, state, sellerState) : null),
+    [plan, promoDiscount, partnerDiscount, state, sellerState],
   )
 
   async function applyPromo() {
@@ -317,6 +319,11 @@ export function MembershipPaymentPage() {
             </div>
           </div>
 
+          {partnerDiscount > 0 ? (
+            <p className="mb-3 text-sm text-[#166534]">
+              A referral discount of {wholeInr(partnerDiscount)} is included in this payment.
+            </p>
+          ) : null}
           {quote ? <QuoteBox quote={quote} /> : null}
           <PromoRow
             value={promoInput}

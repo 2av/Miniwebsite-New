@@ -5,24 +5,27 @@ namespace MiniWebsite.Application.Portal;
 
 /// <summary>
 /// Which portal features a role prefix may open at its current onboarding stage.
-/// Social Media Partner, Field Sales Team, and profile-only users are not stage-gated.
+/// Profile-only users are not stage-gated.
 /// </summary>
 public static class OnboardingAccess
 {
-    /// <summary>Set from <c>App:SbReferralLockDays</c> when the API starts. Default is 45.</summary>
-    public static int ReferralLockDays { get; private set; } = 45;
+    /// <summary>Set from <c>App:SbDocumentVerificationDays</c> when the API starts. Default is 30.</summary>
+    public static int DocumentVerificationDays { get; private set; } = 30;
 
-    public static void UseReferralLockDays(int days) => ReferralLockDays = days < 0 ? 0 : days;
+    public static void UseDocumentVerificationDays(int days) => DocumentVerificationDays = days < 0 ? 0 : days;
 
     /// <summary>
-    /// SBU referral opens this many days after DB Profile payment. The day count comes from configuration,
-    /// so a paid account follows the current setting rather than the date stored at payment time.
+    /// SBU Document Verification appears this many days after DB Profile payment.
+    /// The day count comes from configuration, so a paid account follows the current setting.
     /// </summary>
-    public static DateTime? EffectiveReferralEligibleAt(User user)
+    public static DateTime? EffectiveDocumentVerificationEligibleAt(User user)
     {
-        if (Norm(user.AssignedRole?.Prefix) == RolePrefixes.ShareBizzUser && user.PaidAt is DateTime paid)
-            return paid.AddDays(ReferralLockDays);
-        return user.ReferralEligibleAt;
+        if (Norm(user.AssignedRole?.Prefix) != RolePrefixes.ShareBizzUser) return null;
+        if (user.PaidAt is DateTime paid)
+            return paid.AddDays(DocumentVerificationDays);
+        if (user.OnboardingStage is OnboardingStage.AccountOnly or OnboardingStage.PaymentDue)
+            return null;
+        return user.OnboardingStageAt.AddDays(DocumentVerificationDays);
     }
 
     public static bool IsStageGated(string? prefix)
@@ -32,7 +35,9 @@ public static class OnboardingAccess
             or RolePrefixes.DigitalMarketingPartner
             or RolePrefixes.FieldSalesPartner
             or RolePrefixes.PrintShopPartner
-            or RolePrefixes.FranchisePartner;
+            or RolePrefixes.FranchisePartner
+            or RolePrefixes.SocialMediaPartner
+            or RolePrefixes.FieldSalesTeam;
     }
 
     public static bool PaysMembership(string? prefix)
@@ -68,58 +73,88 @@ public static class OnboardingAccess
         _ => "Membership Plan Fees",
     };
 
-    public static bool ReferralUnlocked(string? prefix, DateTime? referralEligibleAt, DateTime now)
+    public static bool ReferralUnlocked(string? prefix, string? stage)
     {
         if (Norm(prefix) != RolePrefixes.ShareBizzUser) return true;
-        return referralEligibleAt is DateTime at && now >= at;
+        return DocumentsApproved(stage);
+    }
+
+    public static bool DocumentsApproved(string? stage)
+    {
+        var current = string.IsNullOrWhiteSpace(stage) ? OnboardingStage.ReadyToSell : stage.Trim();
+        return current is OnboardingStage.Approved or OnboardingStage.ReadyToSell;
+    }
+
+    public static bool DocumentVerificationVisible(
+        string? prefix, string? stage, DateTime? documentVerificationEligibleAt, DateTime now)
+    {
+        if (!PortalMenu.Allows(prefix, PortalMenu.Verification)) return false;
+        if (Norm(prefix) != RolePrefixes.ShareBizzUser) return true;
+
+        var current = string.IsNullOrWhiteSpace(stage) ? OnboardingStage.ReadyToSell : stage.Trim();
+        if (current is OnboardingStage.DocumentVerification
+            or OnboardingStage.WaitingForReview
+            or OnboardingStage.Approved
+            or OnboardingStage.ReadyToSell)
+            return true;
+
+        return documentVerificationEligibleAt is DateTime at && now >= at;
     }
 
     public static IReadOnlyList<string> OpenFeatures(
-        string? prefix, string? stage, DateTime? referralEligibleAt, DateTime now)
+        string? prefix,
+        string? stage,
+        DateTime? referralEligibleAt,
+        DateTime now,
+        DateTime? documentVerificationEligibleAt = null)
     {
         var catalog = PortalMenu.FeaturesFor(prefix);
         if (!IsStageGated(prefix)) return catalog;
 
-        var current = string.IsNullOrWhiteSpace(stage) ? OnboardingStage.ReadyToSell : stage.Trim();
-        if (Norm(prefix) == RolePrefixes.ShareBizzUser)
+        var approved = DocumentsApproved(stage);
+        var open = new List<string>();
+        foreach (var feature in catalog)
         {
-            var documentsApproved = current is OnboardingStage.Approved or OnboardingStage.ReadyToSell;
-            if (!documentsApproved)
-                return [PortalMenu.Dashboard, PortalMenu.Verification];
+            if (feature == PortalMenu.Verification
+                && !DocumentVerificationVisible(prefix, stage, documentVerificationEligibleAt, now))
+                continue;
 
-            var open = new List<string>
-            {
-                PortalMenu.Dashboard,
-                PortalMenu.Customers,
-                PortalMenu.Marketing,
-                PortalMenu.Verification,
-            };
-            if (ReferralUnlocked(prefix, referralEligibleAt, now))
-            {
-                open.Add(PortalMenu.Referral);
-                open.Add(PortalMenu.TaxInvoice);
-            }
-
-            return open.Where(catalog.Contains).ToList();
+            if (IsAlwaysOpen(prefix, feature) || approved)
+                open.Add(feature);
         }
 
-        if (current is OnboardingStage.AccountOnly or OnboardingStage.PaymentDue)
-            return [PortalMenu.Dashboard];
-        if (current is OnboardingStage.DocumentVerification or OnboardingStage.WaitingForReview)
-            return [PortalMenu.Dashboard, PortalMenu.Verification];
-        return catalog;
+        return open;
     }
 
     public static bool Allows(
-        string? prefix, string? stage, DateTime? referralEligibleAt, string feature, DateTime now)
+        string? prefix,
+        string? stage,
+        DateTime? referralEligibleAt,
+        string feature,
+        DateTime now,
+        DateTime? documentVerificationEligibleAt = null)
     {
         if (!PortalMenu.Allows(prefix, feature)) return false;
         if (!IsStageGated(prefix)) return true;
-        return OpenFeatures(prefix, stage, referralEligibleAt, now).Contains(feature);
+        return OpenFeatures(prefix, stage, referralEligibleAt, now, documentVerificationEligibleAt).Contains(feature);
     }
 
-    public static bool DocumentsOpen(string? prefix, string? stage, DateTime? referralEligibleAt, DateTime now) =>
-        Allows(prefix, stage, referralEligibleAt, PortalMenu.Verification, now);
+    /// <summary>True when the account has paid enough to submit verification documents.</summary>
+    public static bool DocumentsOpen(string? prefix, string? stage, DateTime? referralEligibleAt, DateTime now)
+    {
+        var current = string.IsNullOrWhiteSpace(stage) ? OnboardingStage.ReadyToSell : stage.Trim();
+        if (current is OnboardingStage.AccountOnly or OnboardingStage.PaymentDue)
+            return false;
+        return PortalMenu.Allows(prefix, PortalMenu.Verification);
+    }
+
+    private static bool IsAlwaysOpen(string? prefix, string feature)
+    {
+        if (feature == PortalMenu.Dashboard) return true;
+        if (feature == PortalMenu.Verification) return true;
+        if (feature == PortalMenu.Appointments) return true;
+        return feature == PortalMenu.TaxInvoice && Norm(prefix) != RolePrefixes.FieldSalesTeam;
+    }
 
     public static void SetStage(User user, string stage, DateTime now)
     {
@@ -134,10 +169,7 @@ public static class OnboardingAccess
             return;
 
         if (user.PaidAt == null)
-        {
             user.PaidAt = now;
-            user.ReferralEligibleAt ??= now.AddDays(ReferralLockDays);
-        }
 
         if (user.OnboardingStage is OnboardingStage.AccountOnly or OnboardingStage.PaymentDue)
             SetStage(user, OnboardingStage.Features, now);

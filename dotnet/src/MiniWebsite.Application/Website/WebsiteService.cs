@@ -182,6 +182,24 @@ public partial class WebsiteService : IWebsiteService
         return ApiResult<ThemeDto>.Ok(new ThemeDto(card.DCss), "Theme updated.");
     }
 
+    public async Task<ApiResult<DesignLayoutDto>> GetDesignLayoutAsync(int cardId, string ownerEmail, CancellationToken ct = default)
+    {
+        var card = await LoadOwnedCardAsync(cardId, ownerEmail, ct);
+        return card == null
+            ? ApiResult<DesignLayoutDto>.Fail("Card not found or access denied.")
+            : ApiResult<DesignLayoutDto>.Ok(new DesignLayoutDto(card.DesignLayout));
+    }
+
+    public async Task<ApiResult<DesignLayoutDto>> UpdateDesignLayoutAsync(int cardId, string ownerEmail, UpdateDesignLayoutRequest request, CancellationToken ct = default)
+    {
+        var card = await LoadOwnedCardTrackedAsync(cardId, ownerEmail, ct);
+        if (card == null) return ApiResult<DesignLayoutDto>.Fail("Card not found or access denied.");
+        var layout = request.DesignLayout?.Trim();
+        card.DesignLayout = string.IsNullOrEmpty(layout) ? null : layout;
+        await _db.SaveChangesAsync(ct);
+        return ApiResult<DesignLayoutDto>.Ok(new DesignLayoutDto(card.DesignLayout), "Design layout updated.");
+    }
+
     public async Task<ApiResult<IReadOnlyList<ThemeCatalogItemDto>>> ListThemesAsync(CancellationToken ct = default)
     {
         try
@@ -292,11 +310,32 @@ public partial class WebsiteService : IWebsiteService
     {
         var card = await LoadOwnedCardTrackedAsync(cardId, ownerEmail, ct);
         if (card == null) return ApiResult<CompanyDetailsDto>.Fail("Card not found or access denied.");
-        card.AppointmentBookingEnabled = request.Enabled;
+        if (request.Enabled is bool nextEnabled) card.AppointmentBookingEnabled = nextEnabled;
+        if (request.Config != null)
+        {
+            var config = request.Config.Trim();
+            if (config.Length > 20000) return ApiResult<CompanyDetailsDto>.Fail("Appointment settings are too large.");
+            if (config.Length > 0)
+            {
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(config);
+                    if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object)
+                        return ApiResult<CompanyDetailsDto>.Fail("Appointment settings are invalid.");
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    return ApiResult<CompanyDetailsDto>.Fail("Appointment settings are invalid.");
+                }
+            }
+            card.AppointmentConfig = config.Length == 0 ? null : config;
+        }
         await _db.SaveChangesAsync(ct);
         return ApiResult<CompanyDetailsDto>.Ok(
             MapCompany(card),
-            request.Enabled ? "Appointment booking enabled." : "Appointment booking disabled.");
+            request.Enabled is bool enabled
+                ? (enabled ? "Appointment booking enabled." : "Appointment booking disabled.")
+                : "Appointment settings saved.");
     }
 
     public async Task<ApiResult<SocialLinksDto>> GetSocialAsync(int cardId, string ownerEmail, CancellationToken ct = default)
@@ -404,6 +443,68 @@ public partial class WebsiteService : IWebsiteService
     }
 
     // ---------- products ----------
+    public async Task<ApiResult<ProductCategoryListDto>> ListProductCategoriesAsync(
+        int cardId,
+        string ownerEmail,
+        string? businessCategory = null,
+        string? search = null,
+        int page = 1,
+        int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        var card = await LoadOwnedCardAsync(cardId, ownerEmail, ct);
+        if (card == null) return ApiResult<ProductCategoryListDto>.Fail("Card not found or access denied.");
+
+        page = page < 1 ? 1 : page;
+        pageSize = pageSize < 1 ? 20 : Math.Min(pageSize, 50);
+
+        var requested = BlankToNull(businessCategory);
+        var primary = requested ?? BlankToNull(card.DPositionPrimary);
+        var secondary = requested == null ? BlankToNull(card.DPositionSecondary) : null;
+        if (secondary != null && primary != null && secondary.Equals(primary, StringComparison.OrdinalIgnoreCase))
+            secondary = null;
+
+        var query = _db.ProductCategories.AsNoTracking()
+            .Where(c => c.IsActive && c.ProductCategoryName != null && c.ProductCategoryName != "");
+
+        var term = BlankToNull(search);
+        if (term != null)
+        {
+            query = query.Where(c =>
+                (c.ProductCategoryName != null && c.ProductCategoryName.Contains(term))
+                || (c.BusinessCategory != null && c.BusinessCategory.Contains(term)));
+        }
+
+        var filteredQuery = WhereBusinessCategories(query, primary, secondary);
+        var filtered = primary != null || secondary != null;
+        var total = await filteredQuery.CountAsync(ct);
+        if (filtered && total == 0)
+        {
+            filtered = false;
+            filteredQuery = query;
+            total = await filteredQuery.CountAsync(ct);
+        }
+
+        var categories = await filteredQuery
+            .OrderBy(c => c.DirectoryPriority)
+            .ThenBy(c => c.ProductCategoryName)
+            .ThenBy(c => c.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(c => new ProductCategoryOptionDto(
+                c.Id,
+                c.ProductCategoryName!,
+                c.ProductCategorySlug,
+                c.BusinessCategory,
+                c.BusinessHeading,
+                c.BusinessProfileType,
+                c.DirectoryPriority))
+            .ToListAsync(ct);
+
+        return ApiResult<ProductCategoryListDto>.Ok(
+            new ProductCategoryListDto(primary, secondary, filtered, page, pageSize, total, categories));
+    }
+
     public async Task<ApiResult<IReadOnlyList<ProductDto>>> ListProductsAsync(int cardId, string ownerEmail, CancellationToken ct = default)
     {
         var ctx = await ResolveChildContextAsync(cardId, ownerEmail, ct);
@@ -800,6 +901,24 @@ public partial class WebsiteService : IWebsiteService
         return string.IsNullOrEmpty(trimmed) ? null : trimmed;
     }
 
+    private static IQueryable<ProductCategory> WhereBusinessCategories(
+        IQueryable<ProductCategory> query, string? primary, string? secondary)
+    {
+        if (primary == null && secondary == null) return query;
+        var first = primary ?? "";
+        var second = secondary ?? "";
+        var firstPrefix = first.Length >= 4;
+        var secondPrefix = second.Length >= 4;
+        return query.Where(c => c.BusinessCategory != null && (
+            (first != "" && (
+                c.BusinessCategory == first
+                || (firstPrefix && c.BusinessCategory.Length >= 4 && (c.BusinessCategory.StartsWith(first) || first.StartsWith(c.BusinessCategory)))))
+            || (second != "" && (
+                c.BusinessCategory == second
+                || (secondPrefix && c.BusinessCategory.Length >= 4 && (c.BusinessCategory.StartsWith(second) || second.StartsWith(c.BusinessCategory))))))
+        );
+    }
+
     private CompanyDetailsDto MapCompany(Card c, UserAddress? address = null)
     {
         address ??= c.User?.Address;
@@ -811,7 +930,7 @@ public partial class WebsiteService : IWebsiteService
             WebsiteAssetUrls.Resolve(_storage, _app, WebsiteAssetUrls.CompanyDetailsFolder, c.DLogoLocation),
             WebsiteAssetUrls.Resolve(_storage, _app, WebsiteAssetUrls.CompanyDetailsFolder, c.DHeroImageLocation),
             c.BusinessProfileType ?? "", c.BusinessType ?? "", c.BusinessOperationArea ?? "",
-            c.BusinessOperationLocations, c.AppointmentBookingEnabled, address?.District);
+            c.BusinessOperationLocations, c.AppointmentBookingEnabled, address?.District, c.AppointmentConfig);
     }
 
     private ProductDto MapProduct(CardProduct p, (int CardId, string CardSlug, int UserId) ctx) =>

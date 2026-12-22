@@ -293,7 +293,7 @@ public partial class PortalService
                 || pay.Paid > 0;
             var isRejected = string.Equals(re?.Status, "Rejected", StringComparison.OrdinalIgnoreCase);
             var referralLocked = !OnboardingAccess.ReferralUnlocked(
-                referrer.AssignedRole?.Prefix, OnboardingAccess.EffectiveReferralEligibleAt(referrer), AppClock.Now);
+                referrer.AssignedRole?.Prefix, referrer.OnboardingStage);
             var commission = isRejected
                 ? "Rejected"
                 : amount <= 0 || !customerPaid || referralLocked

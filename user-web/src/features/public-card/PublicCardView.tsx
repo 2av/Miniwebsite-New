@@ -1,4 +1,5 @@
 import { EditSaveBar, HoursField, InlineText, MiniIcon } from '@/features/website/profileEditorUi'
+import { AppointmentRequestForm, readPublicAppointmentConfig } from '@/features/public-card/AppointmentRequestForm'
 import { SAMPLE_WEBSITE, gstError, gstText } from '@/features/website/profileFieldRules'
 import {
   BANNER_OFFSET,
@@ -26,15 +27,16 @@ import {
   type ServiceItem,
   type SocialLink,
 } from '@/features/public-card/publicCardParts'
-import type { Dispatch, SetStateAction } from 'react'
+import { useState, type Dispatch, type SetStateAction } from 'react'
 import { useProfileEdit } from '@/features/website/profileEditContext'
-import { designLayoutCss, navChoices, readDesignLayout } from '@/features/website/designLayout'
+import { defaultDesignLayout, designLayoutCss, navChoices, resolveDesignLayout } from '@/features/website/designLayout'
 
 type CardVideo = ReturnType<typeof parseVideo>
 
 export function PublicCardView({
   demo,
   edit,
+  card,
   heroName,
   defaultImg,
   services,
@@ -110,8 +112,46 @@ export function PublicCardView({
   galleryIdx: number | null
   setGalleryIdx: Dispatch<SetStateAction<number | null>>
 }) {
-  const savedLayout = edit?.cardId ? readDesignLayout(edit.cardId) : null
-  const savedNav = savedLayout ? navChoices(savedLayout.nav) : null
+  const cardId = Number(pick(card.id, card.Id) ?? edit?.cardId ?? 0)
+  const savedLayout = resolveDesignLayout(cardId || undefined, pick(card.designLayout, card.DesignLayout))
+  const layout = savedLayout ?? defaultDesignLayout()
+  const navItems = navChoices(layout.nav).filter((item) => {
+    if (item.id === 'services') return services.length > 0
+    if (item.id === 'offers') return offers.length > 0
+    if (item.id === 'shop') return products.length > 0
+    if (item.id === 'gallery') return gallery.length > 0
+    if (item.id === 'appointment') return appointmentEnabled
+    if (item.id === 'about') return Boolean(about)
+    if (item.id === 'videos') return videos.length > 0
+    if (item.id === 'contact') return Boolean(email || phone || whatsapp || location || direction)
+    return true
+  })
+  const [bookingOpen, setBookingOpen] = useState(false)
+  const [copiedUpi, setCopiedUpi] = useState<string | null>(null)
+  const appointmentConfig = readPublicAppointmentConfig(
+    pick(card.id, card.Id) ?? edit?.cardId,
+    pick(card.appointmentConfig, card.AppointmentConfig),
+  )
+
+  async function copyUpi(key: string, value: string) {
+    const upi = value.trim()
+    if (!upi) return
+    try {
+      await navigator.clipboard.writeText(upi)
+    } catch {
+      const area = document.createElement('textarea')
+      area.value = upi
+      area.setAttribute('readonly', '')
+      area.style.position = 'fixed'
+      area.style.left = '-9999px'
+      document.body.appendChild(area)
+      area.select()
+      document.execCommand('copy')
+      document.body.removeChild(area)
+    }
+    setCopiedUpi(key)
+    window.setTimeout(() => setCopiedUpi((current) => (current === key ? null : current)), 1600)
+  }
   return (
     <>
       {edit ? <EditorBanner /> : null}
@@ -244,13 +284,13 @@ export function PublicCardView({
             <div className="max-w-md mx-auto text-center">
               <p className="text-sm md:text-base mb-4">Choose a time that works for you. We will confirm your appointment.</p>
               {booking ? (
-                <a
-                  href={booking.href}
-                  {...(booking.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                <button
+                  type="button"
+                  onClick={() => setBookingOpen(true)}
                   className="inline-flex items-center justify-center gap-2 bg-cardbg border border-primary text-primary py-3 px-6 rounded-theme hover:bg-primary hover:text-bgbase transition-colors font-medium"
                 >
                   <i className="fas fa-calendar-check" /> Book Appointment
-                </a>
+                </button>
               ) : (
                 <p className="text-sm">
                   {edit
@@ -625,7 +665,11 @@ export function PublicCardView({
             <h2 className="mw-section-title">Payment Details</h2>
             <div className="max-w-2xl mx-auto">
               <div className={`grid grid-cols-1 sm:grid-cols-2 ${paymentQrs.length >= 3 ? 'md:grid-cols-3' : ''} gap-6`}>
-                {paymentQrs.map((qr, i) => (
+                {paymentQrs.map((qr, i) => {
+                  const upi = pick(qr.upi, qr.Upi) || ''
+                  const copyKey = `${i}:${upi}`
+                  const copied = copiedUpi === copyKey
+                  return (
                   <div key={i} className="mw-card p-6 text-center">
                     <h3 className="text-heading font-medium mb-4 uppercase tracking-widest text-sm">
                       {pick(qr.label, qr.Label)}
@@ -639,11 +683,23 @@ export function PublicCardView({
                         />
                       </div>
                     ) : null}
-                    {pick(qr.upi, qr.Upi) ? (
-                      <p className="text-heading font-medium text-sm mt-3 break-all">{pick(qr.upi, qr.Upi)}</p>
+                    {upi ? (
+                      <div className="mt-3 flex items-center justify-center gap-2">
+                        <p className="text-heading font-medium text-sm break-all">{upi}</p>
+                        <button
+                          type="button"
+                          className="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-theme border border-primary text-primary hover:bg-primary hover:text-bgbase transition-colors"
+                          aria-label={copied ? 'UPI ID copied' : `Copy UPI ID ${upi}`}
+                          title={copied ? 'Copied' : 'Copy UPI ID'}
+                          onClick={() => void copyUpi(copyKey, upi)}
+                        >
+                          <i className={copied ? 'fas fa-check' : 'fas fa-copy'} />
+                        </button>
+                      </div>
                     ) : null}
                   </div>
-                ))}
+                  )
+                })}
               </div>
             </div>
           </section>
@@ -741,51 +797,12 @@ export function PublicCardView({
       </div>
 
       <nav className="mw-sticky-nav">
-        {savedNav ? (
-          savedNav.map((item) => (
-            <a key={item.id} href={item.href} className={`mw-nav-item${item.id === 'home' ? ' active' : ''}`} data-section={item.href.slice(1)}>
-              <i className={`fas ${item.icon} mw-nav-icon`} />
-              <span>{item.short}</span>
-            </a>
-          ))
-        ) : (
-          <>
-            <a href="#mw-hero" className="mw-nav-item active" data-section="mw-hero">
-              <i className="fas fa-home mw-nav-icon" />
-              <span>Home</span>
-            </a>
-            {services.length > 0 ? (
-              <a href="#mw-services" className="mw-nav-item" data-section="mw-services">
-                <i className="fas fa-concierge-bell mw-nav-icon" />
-                <span>Serv</span>
-              </a>
-            ) : null}
-            {offers.length > 0 ? (
-              <a href="#mw-offers" className="mw-nav-item" data-section="mw-offers">
-                <i className="fas fa-tags mw-nav-icon" />
-                <span>Offers</span>
-              </a>
-            ) : null}
-            {products.length > 0 ? (
-              <a href="#mw-products" className="mw-nav-item" data-section="mw-products">
-                <i className="fas fa-store mw-nav-icon" />
-                <span>Pricing</span>
-              </a>
-            ) : null}
-            {gallery.length > 0 ? (
-              <a href="#mw-gallery" className="mw-nav-item" data-section="mw-gallery">
-                <i className="fas fa-images mw-nav-icon" />
-                <span>Gallery</span>
-              </a>
-            ) : null}
-            {paymentQrs.length > 0 ? (
-              <a href="#mw-pay" className="mw-nav-item hidden sm:flex" data-section="mw-pay">
-                <i className="fas fa-qrcode mw-nav-icon" />
-                <span>Pay</span>
-              </a>
-            ) : null}
-          </>
-        )}
+        {navItems.map((item) => (
+          <a key={item.id} href={item.href} className={`mw-nav-item${item.id === 'home' ? ' active' : ''}`} data-section={item.href.slice(1)}>
+            <i className={`fas ${item.icon} mw-nav-icon`} />
+            <span>{item.short}</span>
+          </a>
+        ))}
       </nav>
 
       {whatsapp ? (
@@ -798,6 +815,17 @@ export function PublicCardView({
         >
           <i className="fab fa-whatsapp" />
         </a>
+      ) : null}
+
+      {bookingOpen ? (
+        <AppointmentRequestForm
+          slug={pick(card.slug, card.Slug) || String(pick(card.id, card.Id) || '')}
+          config={appointmentConfig}
+          phone={phone}
+          whatsapp={whatsapp}
+          email={email}
+          onClose={() => setBookingOpen(false)}
+        />
       ) : null}
 
       {videoModal ? (

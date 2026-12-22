@@ -21,6 +21,8 @@ type HistoryItem = {
   actor?: string | null
   atDisplay: string
   fromAdmin: boolean
+  attachmentUrl?: string | null
+  attachmentName?: string | null
 }
 
 type ReviewDetails = {
@@ -68,6 +70,8 @@ function normalizeHistory(raw: unknown): HistoryItem[] {
       actor: (pick(row, 'actor', 'Actor') as string | null) ?? null,
       atDisplay: text(pick(row, 'atDisplay', 'AtDisplay')),
       fromAdmin: Boolean(pick(row, 'fromAdmin', 'FromAdmin')),
+      attachmentUrl: (pick(row, 'attachmentUrl', 'AttachmentUrl') as string | null) ?? null,
+      attachmentName: (pick(row, 'attachmentName', 'AttachmentName') as string | null) ?? null,
     }
   })
 }
@@ -272,6 +276,13 @@ export function VerificationReviewPanel({
                 </div>
                 {item.actor ? <div className="text-xs text-muted-foreground">{item.fromAdmin ? 'Reviewer' : 'User'}: {item.actor}</div> : null}
                 {item.comment ? <p className="mt-1 whitespace-pre-wrap">{item.comment}</p> : null}
+                {item.attachmentUrl ? (
+                  <p className="mt-1">
+                    <a href={item.attachmentUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                      {item.attachmentName || 'View attachment'}
+                    </a>
+                  </p>
+                ) : null}
               </li>
             ))}
           </ol>

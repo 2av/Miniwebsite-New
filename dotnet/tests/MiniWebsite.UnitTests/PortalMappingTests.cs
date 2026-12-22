@@ -43,6 +43,6 @@ public class PortalMappingTests
             referralEligibleAt: null,
             now: new DateTime(2026, 12, 8));
 
-        Assert.Equal([PortalMenu.Dashboard, PortalMenu.Verification], open);
+        Assert.Equal([PortalMenu.Dashboard, PortalMenu.TaxInvoice, PortalMenu.Verification, PortalMenu.Appointments], open);
     }
 }

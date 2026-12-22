@@ -43,7 +43,7 @@ public static class ReferralCustomerStore
                 PhoneNumber = digits,
                 EmailId = email,
                 Source = Source,
-                Status = knownName ? "Registered" : "Invited",
+                Status = knownName ? RegisteredStatus(owner) : InviteStatus(owner),
                 LabelTag = "Referral",
                 CreatedAt = AppClock.Now,
                 UpdatedAt = AppClock.Now,
@@ -54,7 +54,7 @@ public static class ReferralCustomerStore
             if (knownName)
             {
                 row.CustomerName = name!.Trim();
-                row.Status = "Registered";
+                row.Status = RegisteredStatus(owner);
             }
             if (digits.Length > 0) row.PhoneNumber = digits;
             row.UpdatedAt = AppClock.Now;
@@ -87,6 +87,13 @@ public static class ReferralCustomerStore
             await EnsureAsync(db, owner, person?.Email ?? earning.ReferredEmail, name, person?.Phone, ct);
         }
     }
+
+    /// <summary>Must match <c>CK_customers_Status</c> and the Customer Manager status list for this owner.</summary>
+    public static string InviteStatus(User owner) =>
+        owner.LoginRole == UserRole.Customer ? "Profile Shared" : "Interested";
+
+    public static string RegisteredStatus(User owner) =>
+        owner.LoginRole == UserRole.Customer ? "Deal Done" : "Joined";
 
     private static string OwnerRole(User owner) => owner.LoginRole switch
     {
