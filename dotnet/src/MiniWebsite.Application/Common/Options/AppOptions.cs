@@ -13,6 +13,11 @@ public class AppOptions
     public string PublicHost { get; set; } = "sharebizz.com";
 
     /// <summary>
+    /// Secret used to encrypt identity-card verify links. Empty falls back to the JWT signing key.
+    /// </summary>
+    public string IdCardVerifyKey { get; set; } = "";
+
+    /// <summary>
     /// Public user-web site origin (no trailing slash). Serves the portal pages and the uploaded files under
     /// <c>/assets/upload/…</c>.
     /// </summary>

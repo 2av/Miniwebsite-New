@@ -13,7 +13,6 @@ using MiniWebsite.Application.Common.Options;
 using MiniWebsite.Application.Portal.Dtos;
 using MiniWebsite.Application.Uploads;
 using MiniWebsite.Domain.Entities;
-using MiniWebsite.Domain.Enums;
 using MiniWebsite.Domain.Common;
 
 namespace MiniWebsite.Application.Portal;
@@ -36,12 +35,13 @@ public partial class PortalService
         if (!PortalMenu.Allows(user, PortalMenu.IdCard))
             return ApiResult<IdCardProfileDto>.Fail("You do not have access to this page.");
 
-        var isFranchisee = user.LoginRole == UserRole.Franchisee;
-        var employeeId = isFranchisee
-            ? user.Id.ToString("D3", CultureInfo.InvariantCulture)
-            : user.Id.ToString("D6", CultureInfo.InvariantCulture);
-        var idPrefix = isFranchisee ? "FR ID: " : "ID: ";
-        var designation = isFranchisee ? "Franchise Partner" : "Sales Executive";
+        var employeeId = user.Id.ToString("D6", CultureInfo.InvariantCulture);
+        var idPrefix = "ID: ";
+        var prefix = user.AssignedRole?.Prefix;
+        var roleName = user.AssignedRole?.RoleName;
+        var (roleTitle, roleType) = IdCardLabels.For(prefix, roleName);
+        var designation = roleTitle;
+        var cardCode = IdCardLabels.CardCode(user.Id);
 
         // PHP idcard: if phone empty, fall back to any user_details row with same email
         var phone = user.Phone?.Trim() ?? "";
@@ -65,7 +65,38 @@ public partial class PortalService
             RoleApi(user.LoginRole),
             employeeId,
             idPrefix,
-            designation));
+            designation,
+            RolePrefix: prefix,
+            RoleName: roleName,
+            CardCode: cardCode,
+            IdentityVerified: IdCardLabels.IdentityVerified(user.OnboardingStage),
+            OnboardingStage: user.OnboardingStage,
+            AccountStatus: IdCardLabels.AccountStatus(user.Status),
+            RoleTitle: roleTitle,
+            RoleType: roleType,
+            VerifyToken: _verifyTokens.Protect(user.Id)));
+    }
+
+    public async Task<ApiResult<PublicIdCardDto>> VerifyIdCardAsync(string cardCode, CancellationToken ct = default)
+    {
+        if (!_verifyTokens.TryUnprotect(cardCode, out var userId))
+            return ApiResult<PublicIdCardDto>.Fail("This ID card could not be verified.");
+
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (user == null || !PortalMenu.Allows(user.AssignedRole?.Prefix, PortalMenu.IdCard))
+            return ApiResult<PublicIdCardDto>.Fail("This ID card could not be verified.");
+
+        var (roleTitle, roleType) = IdCardLabels.For(user.AssignedRole?.Prefix, user.AssignedRole?.RoleName);
+        return ApiResult<PublicIdCardDto>.Ok(new PublicIdCardDto(
+            IdCardLabels.CardCode(user.Id),
+            user.FullName,
+            roleTitle,
+            roleType,
+            IdCardLabels.AccountStatus(user.Status),
+            IdCardLabels.IdentityVerified(user.OnboardingStage),
+            ToPublicIdCardImageUrl(user.ProfileImage),
+            user.Phone,
+            user.Email));
     }
 
     public async Task<ApiResult<ProfileImageUploadDto>> UploadProfileImageAsync(

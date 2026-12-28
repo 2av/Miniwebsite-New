@@ -44,6 +44,7 @@ public partial class PortalService : IPortalService
     private readonly IPayoutAcceptanceService _payouts;
     private readonly ILibraryEmailSender _mail;
     private readonly AppOptions _app;
+    private readonly IIdCardVerifyTokenService _verifyTokens;
     private readonly ILogger<PortalService> _log;
 
     public PortalService(
@@ -55,6 +56,7 @@ public partial class PortalService : IPortalService
         IPayoutAcceptanceService payouts,
         ILibraryEmailSender mail,
         IOptions<AppOptions> app,
+        IIdCardVerifyTokenService verifyTokens,
         ILogger<PortalService> log)
     {
         _db = db;
@@ -65,6 +67,7 @@ public partial class PortalService : IPortalService
         _payouts = payouts;
         _mail = mail;
         _app = app.Value;
+        _verifyTokens = verifyTokens;
         _log = log;
     }
 

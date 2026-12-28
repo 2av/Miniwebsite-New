@@ -37,6 +37,7 @@ public interface IPortalService
         long length,
         CancellationToken ct = default);
     Task<ApiResult<IdCardProfileDto>> GetIdCardAsync(string email, CancellationToken ct = default);
+    Task<ApiResult<PublicIdCardDto>> VerifyIdCardAsync(string cardCode, CancellationToken ct = default);
     Task<ApiResult<ProfileImageUploadDto>> UploadProfileImageAsync(
         string email,
         Stream fileStream,

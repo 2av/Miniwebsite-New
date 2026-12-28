@@ -227,7 +227,29 @@ public record IdCardProfileDto(
     string IdPrefix,
     /// <summary>e.g. "Franchise Partner" or "Sales Executive".</summary>
     string Designation,
-    string Website = "www.sharebizz.com");
+    string Website = "www.sharebizz.com",
+    string? RolePrefix = null,
+    string? RoleName = null,
+    /// <summary>Public card code, e.g. SB-000032.</summary>
+    string? CardCode = null,
+    bool IdentityVerified = false,
+    string? OnboardingStage = null,
+    string? AccountStatus = null,
+    string? RoleTitle = null,
+    string? RoleType = null,
+    /// <summary>Opaque token for the public verify URL. The printed serial is not used in that link.</summary>
+    string? VerifyToken = null);
+
+public record PublicIdCardDto(
+    string CardCode,
+    string Name,
+    string RoleTitle,
+    string RoleType,
+    string AccountStatus,
+    bool IdentityVerified,
+    string? ProfileImageUrl,
+    string? Phone = null,
+    string? Email = null);
 
 public record CustomerManagerRowDto(
     int Id,

@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MiniWebsite.Application.Common.Models;
 using MiniWebsite.Application.Appointments;
+using MiniWebsite.Application.Portal;
+using MiniWebsite.Application.Portal.Dtos;
 using MiniWebsite.Application.PublicSite;
 using MiniWebsite.Application.PublicSite.Dtos;
 using MiniWebsite.Shared.Constants;
@@ -16,12 +18,18 @@ public class PublicSiteController : ControllerBase
     private readonly IPublicSiteService _public;
     private readonly IPublicCardService _cards;
     private readonly IAppointmentService _appointments;
+    private readonly IPortalService _portal;
 
-    public PublicSiteController(IPublicSiteService publicSite, IPublicCardService cards, IAppointmentService appointments)
+    public PublicSiteController(
+        IPublicSiteService publicSite,
+        IPublicCardService cards,
+        IAppointmentService appointments,
+        IPortalService portal)
     {
         _public = publicSite;
         _cards = cards;
         _appointments = appointments;
+        _portal = portal;
     }
 
     /// <summary>Public digi-card viewer payload (n.php by slug or numeric id).</summary>
@@ -41,6 +49,14 @@ public class PublicSiteController : ControllerBase
     {
         var result = await _appointments.CreatePublicAsync(slug, request, ct);
         return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    /// <summary>Live identity-card check used by the encrypted QR link on printed and downloaded cards.</summary>
+    [HttpGet("id-cards/{token}")]
+    public async Task<ActionResult<ApiResult<PublicIdCardDto>>> IdCard(string token, CancellationToken ct)
+    {
+        var result = await _portal.VerifyIdCardAsync(token, ct);
+        return result.Success ? Ok(result) : NotFound(result);
     }
 
     [HttpGet("faqs")]

@@ -51,6 +51,9 @@ const FilesPage = lazy(() => import('@/features/files/FilesPage').then((m) => ({
 const DocumentReviewPage = lazy(() =>
   import('@/features/document-review/DocumentReviewPage').then((m) => ({ default: m.DocumentReviewPage })),
 )
+const IdCardManagementPage = lazy(() =>
+  import('@/features/id-card-management/IdCardManagementPage').then((m) => ({ default: m.IdCardManagementPage })),
+)
 const ManageContentPage = lazy(() =>
   import('@/features/manage-content/ManageContentPage').then((m) => ({ default: m.ManageContentPage })),
 )
@@ -109,6 +112,7 @@ export function AppRouter() {
           <Route path="db-profile-details" element={<ManageCardsPage />} />
           <Route path="files" element={<FilesPage />} />
           <Route path="document-review" element={<DocumentReviewPage />} />
+          <Route path="id-card-management" element={<IdCardManagementPage />} />
           <Route path="sb-profile-details" element={<RedirectWithSearch to="/db-profile-details" />} />
           <Route path="miniwebsite-details" element={<RedirectWithSearch to="/db-profile-details" />} />
           <Route path="franchisee-details" element={<FranchiseesPage />} />

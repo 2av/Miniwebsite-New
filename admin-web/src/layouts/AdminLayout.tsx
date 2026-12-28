@@ -32,6 +32,7 @@ import {
   X,
   BadgeIndianRupee,
   HandCoins,
+  IdCard,
 } from 'lucide-react'
 import { Suspense, useMemo, useState, type ComponentType } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -97,6 +98,7 @@ const nav: NavNode[] = [
   { kind: 'link', to: '/db-profile-details', label: 'DB Profile Details', icon: Globe2 },
   { kind: 'link', to: '/files', label: 'Files', icon: Files },
   { kind: 'link', to: '/document-review', label: 'Document Review', icon: FileSearch },
+  { kind: 'link', to: '/id-card-management', label: 'ID Card Management', icon: IdCard },
   
   {
     kind: 'group',

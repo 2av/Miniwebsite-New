@@ -53,6 +53,12 @@ const TaxInvoicePage = lazy(() =>
   import('@/features/portal/TaxInvoicePage').then((m) => ({ default: m.TaxInvoicePage })),
 )
 const IdCardPage = lazy(() => import('@/features/portal/IdCardPage').then((m) => ({ default: m.IdCardPage })))
+const IdCardVerifyPage = lazy(() =>
+  import('@/features/portal/IdCardVerifyPage').then((m) => ({ default: m.IdCardVerifyPage })),
+)
+const IdCardPolicyPage = lazy(() =>
+  import('@/features/content/IdCardPolicyPage').then((m) => ({ default: m.IdCardPolicyPage })),
+)
 const InvoiceHistoryPage = lazy(() =>
   import('@/features/portal/InvoicePages').then((m) => ({ default: m.InvoiceHistoryPage })),
 )
@@ -173,6 +179,9 @@ export function AppRouter() {
           <Route path="refer-and-earn" element={<ReferAndEarnPage />} />
           <Route path="franchisee" element={<FranchiseeMarketingPage />} />
           <Route path="website-development" element={<WebsiteDevelopmentPage />} />
+          <Route path="id-verify" element={<IdCardVerifyPage />} />
+          <Route path="id-verify/:token" element={<IdCardVerifyPage />} />
+          <Route path="id-card-policy" element={<IdCardPolicyPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
 

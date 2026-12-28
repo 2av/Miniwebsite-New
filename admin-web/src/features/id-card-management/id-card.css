@@ -1,0 +1,138 @@
+.sb-idcard {
+  position: relative;
+  width: min(100%, 240px);
+  margin: 0 auto;
+  aspect-ratio: 602 / 1024;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 10px 28px rgb(76 29 149 / 0.16);
+}
+
+.sb-idcard-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.sb-idcard-id,
+.sb-idcard-name,
+.sb-idcard-role,
+.sb-idcard-type,
+.sb-idcard-phone,
+.sb-idcard-email {
+  position: absolute;
+  z-index: 1;
+  margin: 0;
+  line-height: 1.1;
+}
+
+.sb-idcard-id {
+  left: 64.3%;
+  top: 3.03%;
+  width: 30.1%;
+  height: 4.3%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.sb-idcard-photo {
+  position: absolute;
+  z-index: 1;
+  left: 29.24%;
+  top: 15.33%;
+  width: 41.53%;
+  height: 24.41%;
+  border-radius: 12%;
+  overflow: hidden;
+}
+
+.sb-idcard-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sb-idcard-name {
+  left: 6%;
+  top: 42.4%;
+  width: 88%;
+  text-align: center;
+  color: #1f2937;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.sb-idcard-role {
+  left: 12%;
+  top: 48.15%;
+  width: 76%;
+  height: 4.2%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #6c2eff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sb-idcard-type {
+  left: 8%;
+  top: 54.1%;
+  width: 84%;
+  text-align: center;
+  color: #1f2937;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sb-idcard-phone,
+.sb-idcard-email {
+  color: #1f2937;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sb-idcard-phone {
+  left: 44.5%;
+  top: 61.55%;
+  width: 46%;
+  font-size: 9px;
+}
+
+.sb-idcard-email {
+  left: 38.5%;
+  top: 65.85%;
+  width: 52%;
+  font-size: 8px;
+}
+
+.sb-idcard-qr {
+  position: absolute;
+  z-index: 1;
+  left: 39.5%;
+  top: 72.05%;
+  width: 21%;
+  height: 12.3%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+}
+
+.sb-idcard-qr img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}

@@ -31,6 +31,7 @@ using MiniWebsite.Application.Appointments;
 using MiniWebsite.Application.PublicSite;
 using MiniWebsite.Application.Payments;
 using MiniWebsite.Application.Portal;
+using MiniWebsite.Application.Admin.IdCards;
 using MiniWebsite.Application.Admin.Onboarding;
 using MiniWebsite.Application.Uploads;
 using MiniWebsite.Application.Admin.Files;
@@ -76,6 +77,7 @@ public static class DependencyInjection
         services.AddScoped<IPublicCardService, PublicCardService>();
         services.AddScoped<IAppointmentService, AppointmentService>();
         services.AddScoped<IPortalService, PortalService>();
+        services.AddSingleton<IIdCardVerifyTokenService, IdCardVerifyTokenService>();
         services.AddScoped<IReferralOfferService, ReferralOfferService>();
         services.AddScoped<IUploadedFileTracker, UploadedFileTracker>();
         services.AddScoped<IAdminFilesService, AdminFilesService>();
@@ -84,6 +86,7 @@ public static class DependencyInjection
         services.AddScoped<IAccountInviteService, AccountInviteService>();
         services.AddScoped<IPayoutAcceptanceService, PayoutAcceptanceService>();
         services.AddScoped<IDocumentReviewService, DocumentReviewService>();
+        services.AddScoped<IAdminIdCardsService, AdminIdCardsService>();
         services.AddScoped<IFieldSalesAdminService, FieldSalesAdminService>();
         return services;
     }
