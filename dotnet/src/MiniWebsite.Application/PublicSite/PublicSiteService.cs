@@ -29,6 +29,8 @@ public class PublicSiteService : IPublicSiteService
         "sales_channel_dmp",
         "mw_full_franchise_agreement",
         "mw_franchisee_operation_policy",
+        "frp_id_card_policy",
+        "fsp_id_card_policy",
     };
 
     private readonly IApplicationDbContext _db;
@@ -205,6 +207,8 @@ public class PublicSiteService : IPublicSiteService
         "sales_channel_dmp" => "DMP Agreement",
         "mw_full_franchise_agreement" => "Full Franchise Agreement",
         "mw_franchisee_operation_policy" => "Franchise Operation Policy",
+        "frp_id_card_policy" => "FRP ID Card Policy",
+        "fsp_id_card_policy" => "FSP ID Card Policy",
         _ => "Content"
     };
 

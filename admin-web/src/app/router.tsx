@@ -175,6 +175,14 @@ export function AppRouter() {
             element={<ManageContentPage contentType="mw_franchisee_operation_policy" />}
           />
           <Route
+            path="manage-content/frp-id-card-policy"
+            element={<ManageContentPage contentType="frp_id_card_policy" />}
+          />
+          <Route
+            path="manage-content/fsp-id-card-policy"
+            element={<ManageContentPage contentType="fsp_id_card_policy" />}
+          />
+          <Route
             path="manage-content/influencer-partner-agreement"
             element={<PlaceholderPage title="Influencer Partner Agreement" />}
           />

@@ -22,6 +22,8 @@ public class AdminManageContentService : IAdminManageContentService
         new("franchisee_agreement", "FRP", "FRP"),
         new("mw_full_franchise_agreement", "SB Full Franchise Agreement", "Franchise"),
         new("mw_franchisee_operation_policy", "SB Franchisee Operation Policy", "Policy"),
+        new("frp_id_card_policy", "FRP ID Card Policy", "FRP"),
+        new("fsp_id_card_policy", "FSP ID Card Policy", "FSP"),
     ];
 
     private readonly IApplicationDbContext _db;

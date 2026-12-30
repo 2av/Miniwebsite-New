@@ -40,6 +40,18 @@ export const CONTENT_TYPES = [
     label: 'SB Franchisee Operation Policy',
     badge: 'Policy',
   },
+  {
+    value: 'frp_id_card_policy',
+    slug: 'frp-id-card-policy',
+    label: 'FRP ID Card Policy',
+    badge: 'FRP',
+  },
+  {
+    value: 'fsp_id_card_policy',
+    slug: 'fsp-id-card-policy',
+    label: 'FSP ID Card Policy',
+    badge: 'FSP',
+  },
 ] as const
 
 export type ContentTypeValue = (typeof CONTENT_TYPES)[number]['value']

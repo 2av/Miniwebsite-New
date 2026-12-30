@@ -83,7 +83,7 @@ public partial class PortalService
             return ApiResult<PublicIdCardDto>.Fail("This ID card could not be verified.");
 
         var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
-        if (user == null || !PortalMenu.Allows(user.AssignedRole?.Prefix, PortalMenu.IdCard))
+        if (user == null)
             return ApiResult<PublicIdCardDto>.Fail("This ID card could not be verified.");
 
         var (roleTitle, roleType) = IdCardLabels.For(user.AssignedRole?.Prefix, user.AssignedRole?.RoleName);

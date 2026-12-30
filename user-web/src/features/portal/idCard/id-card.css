@@ -262,6 +262,7 @@
   font-size: 12px;
 }
 
+.sb-idaccept,
 .sb-iddownload {
   width: 100%;
   min-height: 46px;
@@ -277,6 +278,12 @@
   cursor: not-allowed;
 }
 
+.sb-idaccept,
+.sb-iddownload {
+  margin-top: 0.9rem;
+}
+
+.sb-idaccept.is-ready,
 .sb-iddownload.is-ready {
   background: linear-gradient(90deg, #6c2eff 0%, #ff38bd 52%, #ff8a00 100%);
   color: #fff;
@@ -574,6 +581,22 @@
 .sb-idpolicy-page li {
   color: #374151;
   line-height: 1.6;
+}
+
+.sb-idpolicy-updated {
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.sb-idpolicy-cms {
+  color: #374151;
+  line-height: 1.6;
+}
+
+.sb-idpolicy-cms h2,
+.sb-idpolicy-cms h3 {
+  color: #1f2937;
+  margin: 1.4rem 0 0.5rem;
 }
 
 @media (max-width: 900px) {

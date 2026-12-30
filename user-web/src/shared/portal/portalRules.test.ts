@@ -128,6 +128,17 @@ describe('portal menu', () => {
     )
   })
 
+  it('hides the ID Card menu for SBU, DMP, PSP, and SMP, and keeps it for other roles', () => {
+    for (const prefix of ['SBU', 'DMP', 'PSP', 'SMP']) {
+      expect(getPortalMenu(prefix, { stage: 'Approved' }).some((item) => item.id === 'id-card')).toBe(false)
+      expect(canAccessPortalPath(prefix, '/id-card', { stage: 'Approved' })).toBe(false)
+    }
+    for (const prefix of ['FRP', 'FSP', 'FST']) {
+      expect(getPortalMenu(prefix, { stage: 'Ready to sell' }).some((item) => item.id === 'id-card')).toBe(true)
+      expect(canAccessPortalPath(prefix, '/id-card', { stage: 'Ready to sell' })).toBe(true)
+    }
+  })
+
   it('shows Field Sales Team verification first and locks the remaining items until approval', () => {
     expect(portalFeaturesFor('FST', { stage: 'Document verification' })).toEqual(['dashboard', 'verification', 'appointments'])
     const menu = getPortalMenu('FST', { stage: 'Document verification' })

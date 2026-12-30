@@ -186,6 +186,17 @@ const nav: NavNode[] = [
           { kind: 'link', to: '/manage-content/frp', label: 'FRP', icon: FileSignature },
         ],
       },
+      {
+        kind: 'group',
+        id: 'id-card-policy',
+        label: 'ID Card Policy',
+        icon: IdCard,
+        matchPrefixes: ['/manage-content/frp-id-card-policy', '/manage-content/fsp-id-card-policy'],
+        children: [
+          { kind: 'link', to: '/manage-content/frp-id-card-policy', label: 'FRP ID Card Policy', icon: IdCard },
+          { kind: 'link', to: '/manage-content/fsp-id-card-policy', label: 'FSP ID Card Policy', icon: IdCard },
+        ],
+      },
     ],
   },
   { kind: 'link', to: '/referral-commissions', label: 'Referral Commissions', icon: Share2 },
@@ -233,7 +244,7 @@ function findGroup(nodes: NavNode[], id: string): NavGroupItem | null {
 }
 
 function isGroupActive(group: NavGroupItem, pathname: string) {
-  return group.matchPrefixes.some((p) => pathname.startsWith(p))
+  return group.matchPrefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 }
 
 function isLinkActive(to: string, pathname: string, end?: boolean) {

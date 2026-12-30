@@ -24,15 +24,26 @@ public class PortalMenuTests
 
     [Theory]
     [InlineData(RolePrefixes.FranchisePartner)]
-    [InlineData(RolePrefixes.DigitalMarketingPartner)]
-    [InlineData(RolePrefixes.PrintShopPartner)]
-    [InlineData(RolePrefixes.SocialMediaPartner)]
     [InlineData(RolePrefixes.FieldSalesPartner)]
-    public void Partners_share_the_partner_menu(string prefix)
+    public void Franchise_and_field_sales_partners_see_the_id_card_menu(string prefix)
     {
         Assert.Equal(
             [PortalMenu.Dashboard, PortalMenu.TaxInvoice, PortalMenu.Verification, PortalMenu.Referral, PortalMenu.Customers, PortalMenu.Appointments, PortalMenu.IdCard, PortalMenu.Marketing],
             PortalMenu.FeaturesFor(prefix));
+        Assert.True(PortalMenu.Allows(prefix, PortalMenu.IdCard));
+        Assert.False(PortalMenu.IsSalesDetails(prefix));
+    }
+
+    [Theory]
+    [InlineData(RolePrefixes.DigitalMarketingPartner)]
+    [InlineData(RolePrefixes.PrintShopPartner)]
+    [InlineData(RolePrefixes.SocialMediaPartner)]
+    public void Digital_print_and_social_partners_do_not_see_the_id_card_menu(string prefix)
+    {
+        Assert.Equal(
+            [PortalMenu.Dashboard, PortalMenu.TaxInvoice, PortalMenu.Verification, PortalMenu.Referral, PortalMenu.Customers, PortalMenu.Appointments, PortalMenu.Marketing],
+            PortalMenu.FeaturesFor(prefix));
+        Assert.False(PortalMenu.Allows(prefix, PortalMenu.IdCard));
         Assert.False(PortalMenu.IsSalesDetails(prefix));
     }
 

@@ -29,6 +29,9 @@ public static class PortalMenu
     private static readonly string[] Partner =
         [Dashboard, TaxInvoice, Verification, Referral, Customers, Appointments, IdCard, Marketing];
 
+    private static readonly string[] PartnerWithoutIdCard =
+        [Dashboard, TaxInvoice, Verification, Referral, Customers, Appointments, Marketing];
+
     private static readonly string[] FieldSalesTeamMenu =
         [Dashboard, Verification, Sales, Customers, Appointments, IdCard, Marketing];
 
@@ -37,9 +40,9 @@ public static class PortalMenu
         [RolePrefixes.ShareBizzUser] = ShareBizzUser,
         [RolePrefixes.ShareBizzProfileUser] = ProfileUser,
         [RolePrefixes.FranchisePartner] = Partner,
-        [RolePrefixes.DigitalMarketingPartner] = Partner,
-        [RolePrefixes.PrintShopPartner] = Partner,
-        [RolePrefixes.SocialMediaPartner] = Partner,
+        [RolePrefixes.DigitalMarketingPartner] = PartnerWithoutIdCard,
+        [RolePrefixes.PrintShopPartner] = PartnerWithoutIdCard,
+        [RolePrefixes.SocialMediaPartner] = PartnerWithoutIdCard,
         [RolePrefixes.FieldSalesPartner] = Partner,
         [RolePrefixes.FieldSalesTeam] = FieldSalesTeamMenu,
     };

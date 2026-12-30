@@ -98,6 +98,7 @@ export function IdCardPage() {
   const [cropOpen, setCropOpen] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [qrUrl, setQrUrl] = useState<string | null>(null)
+  const [agreed, setAgreed] = useState(false)
   const [accepted, setAccepted] = useState(false)
   const [downloading, setDownloading] = useState(false)
 
@@ -115,7 +116,9 @@ export function IdCardPage() {
 
   useEffect(() => {
     if (!email) return
-    setAccepted(window.localStorage.getItem(policyStorageKey(email)) === '1')
+    const alreadyAccepted = window.localStorage.getItem(policyStorageKey(email)) === '1'
+    setAccepted(alreadyAccepted)
+    setAgreed(alreadyAccepted)
   }, [email])
 
   useEffect(() => {
@@ -192,11 +195,15 @@ export function IdCardPage() {
     }
   }
 
-  const onAcceptChange = (checked: boolean) => {
-    setAccepted(checked)
-    if (!email) return
-    if (checked) window.localStorage.setItem(policyStorageKey(email), '1')
-    else window.localStorage.removeItem(policyStorageKey(email))
+  const onAgreeChange = (checked: boolean) => {
+    if (accepted) return
+    setAgreed(checked)
+  }
+
+  const acceptPolicy = () => {
+    if (!agreed || !email) return
+    window.localStorage.setItem(policyStorageKey(email), '1')
+    setAccepted(true)
   }
 
   const downloadIdCard = async () => {
@@ -330,34 +337,53 @@ export function IdCardPage() {
 
           <section className="sb-idcard-panel">
             <h2>ID Card Policy Acceptance</h2>
-            <label className="sb-idpolicy-check">
-              <input
-                type="checkbox"
-                checked={accepted}
-                onChange={(e) => onAcceptChange(e.target.checked)}
-              />
-              <span>
-                I have read, understood and agree to comply with the ShareBizz Identity Card issuance, Usage &amp;
-                Misuse Policy.
-              </span>
-            </label>
-            <Link className="sb-idpolicy-link" to="/id-card-policy" target="_blank" rel="noreferrer">
-              <i className="fa fa-file-pdf-o" aria-hidden />
-              View / Download ID Card Policy (PDF)
-            </Link>
-            <p className="sb-idpolicy-req">
-              <i className="fa fa-info-circle" aria-hidden />
-              Acceptance is required before downloading your ID card.
-            </p>
-            <button
-              type="button"
-              className={`sb-iddownload${accepted && profile ? ' is-ready' : ''}`}
-              disabled={!accepted || !profile || downloading}
-              onClick={() => void downloadIdCard()}
-            >
-              <i className="fa fa-download" aria-hidden />
-              {downloading ? 'Preparing download…' : 'Download ID Card'}
-            </button>
+            {!accepted ? (
+              <>
+                <label className="sb-idpolicy-check">
+                  <input
+                    type="checkbox"
+                    checked={agreed}
+                    onChange={(e) => onAgreeChange(e.target.checked)}
+                  />
+                  <span>
+                    I have read, understood and agree to comply with the ShareBizz Identity Card issuance, Usage
+                    &amp; Misuse Policy.
+                  </span>
+                </label>
+                <Link className="sb-idpolicy-link" to="/id-card-policy" target="_blank" rel="noreferrer">
+                  <i className="fa fa-file-text-o" aria-hidden />
+                  View ID Card Policy
+                </Link>
+                <p className="sb-idpolicy-req">
+                  <i className="fa fa-info-circle" aria-hidden />
+                  Tick the checkbox and click Accept to download your ID card.
+                </p>
+                <button
+                  type="button"
+                  className={`sb-idaccept${agreed ? ' is-ready' : ''}`}
+                  disabled={!agreed}
+                  onClick={acceptPolicy}
+                >
+                  Accept
+                </button>
+              </>
+            ) : (
+              <>
+                <Link className="sb-idpolicy-link" to="/id-card-policy" target="_blank" rel="noreferrer">
+                  <i className="fa fa-file-text-o" aria-hidden />
+                  View ID Card Policy
+                </Link>
+                <button
+                  type="button"
+                  className={`sb-iddownload${profile ? ' is-ready' : ''}`}
+                  disabled={!profile || downloading}
+                  onClick={() => void downloadIdCard()}
+                >
+                  <i className="fa fa-download" aria-hidden />
+                  {downloading ? 'Preparing download…' : 'Download ID Card'}
+                </button>
+              </>
+            )}
           </section>
         </div>
       </div>

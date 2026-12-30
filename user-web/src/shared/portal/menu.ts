@@ -62,6 +62,16 @@ const PARTNER_MENU: PortalFeature[] = [
   'marketing',
 ]
 
+const PARTNER_MENU_WITHOUT_ID_CARD: PortalFeature[] = [
+  'dashboard',
+  'tax-invoice',
+  'verification',
+  'referral',
+  'customers',
+  'appointments',
+  'marketing',
+]
+
 /**
  * Single place to add or remove a menu item for a user type.
  * Must stay aligned with `PortalMenu.cs`.
@@ -70,9 +80,9 @@ const MENU_BY_PREFIX: Record<UserTypePrefix, PortalFeature[]> = {
   SBU: ['dashboard', 'tax-invoice', 'verification', 'referral', 'customers', 'appointments', 'marketing'],
   SBPU: ['dashboard', 'appointments'],
   FRP: PARTNER_MENU,
-  DMP: PARTNER_MENU,
-  PSP: PARTNER_MENU,
-  SMP: PARTNER_MENU,
+  DMP: PARTNER_MENU_WITHOUT_ID_CARD,
+  PSP: PARTNER_MENU_WITHOUT_ID_CARD,
+  SMP: PARTNER_MENU_WITHOUT_ID_CARD,
   FSP: PARTNER_MENU,
   FST: ['dashboard', 'verification', 'sales', 'customers', 'appointments', 'id-card', 'marketing'],
 }
@@ -93,9 +103,9 @@ const LOCK_UNTIL_APPROVED: Record<UserTypePrefix, PortalFeature[]> = {
   SBU: ['referral', 'customers', 'marketing'],
   SBPU: [],
   FRP: ['referral', 'customers', 'id-card', 'marketing'],
-  DMP: ['referral', 'customers', 'id-card', 'marketing'],
-  PSP: ['referral', 'customers', 'id-card', 'marketing'],
-  SMP: ['referral', 'customers', 'id-card', 'marketing'],
+  DMP: ['referral', 'customers', 'marketing'],
+  PSP: ['referral', 'customers', 'marketing'],
+  SMP: ['referral', 'customers', 'marketing'],
   FSP: ['referral', 'customers', 'id-card', 'marketing'],
   FST: ['sales', 'customers', 'id-card', 'marketing'],
 }

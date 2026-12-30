@@ -52,6 +52,13 @@ export function policyStorageKey(email: string) {
   return `sb-id-card-policy:${email.trim().toLowerCase()}`
 }
 
+export function idCardPolicyContentType(rolePrefix?: string | null) {
+  const prefix = (rolePrefix || '').trim().toUpperCase()
+  if (prefix === 'FRP') return 'frp_id_card_policy'
+  if (prefix === 'FSP') return 'fsp_id_card_policy'
+  return null
+}
+
 export function templateUrl() {
   const base = import.meta.env.BASE_URL || '/'
   const prefix = base.endsWith('/') ? base : `${base}/`
